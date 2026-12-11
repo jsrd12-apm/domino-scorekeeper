@@ -40,6 +40,8 @@ esbuild.buildSync({
   loader: { '.js': 'jsx', '.jsx': 'jsx' },
   charset: 'utf8',
   jsx: 'automatic',
+  // Self-hosted fonts live in public/fonts and are copied as-is to dist/fonts.
+  external: ['fonts/*'],
   define: {
     'process.env.NODE_ENV': '"production"',
     'process.env.BUILD_DATE': JSON.stringify(((d) => `${d.getMonth()+1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)}`)(new Date())),

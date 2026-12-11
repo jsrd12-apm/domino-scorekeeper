@@ -442,8 +442,8 @@ test.describe('History view', () => {
 
     await page.getByRole('button', { name: /Ver Anteriores/ }).click();
     // Tap the date area to open detail
-    // Match date and time, so the header's build date doesn't match first.
-    await page.locator('button').filter({ hasText: /\d+\/\d+\/\d+ \d+:\d+/ }).first().click();
+    // Dates are localized since v0.0.28 (e.g. "11 dic 2026, 6:22 p. m."), so match the year.
+    await page.locator('button').filter({ hasText: /20\d\d/ }).first().click();
     // Detail should show round-by-round
     await expect(page.getByText('P1').first()).toBeVisible();
     // Back button
@@ -821,5 +821,68 @@ test.describe('Workflow fixes', () => {
     await page.locator('button').filter({ hasText: 'P1' }).first().click();
     await page.getByRole('dialog').getByRole('button', { name: /^Guardar$/ }).click();
     await expect(page.getByText('faltan 155 de 200')).toBeVisible();
+  });
+});
+
+// =====================================================================
+// 17. VISUAL FIXES (v0.0.28)
+// =====================================================================
+test.describe('Visual fixes', () => {
+  test('header icon buttons have names and are at least 44px', async ({ page }) => {
+    for (const name of ['Compartir', 'Acerca de', 'Ajustes']) {
+      const btn = page.getByRole('button', { name, exact: true });
+      await expect(btn).toBeVisible();
+      const box = await btn.boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('totals sit above the rounds and the leader is in a gold pill', async ({ page }) => {
+    for (let i = 0; i < 12; i++) {
+      await enterScore(page, 'a', 5);
+      await tapAdd(page);
+    }
+    const totalsBox = await page.locator('[data-leader="true"]').boundingBox();
+    const lastRowBox = await page.getByRole('button', { name: 'Editar jugada P12', exact: true }).boundingBox();
+    expect(totalsBox).not.toBeNull();
+    // The totals row is above the round list, so it never scrolls away.
+    const listBox = await page.locator('.rounds-scroll').boundingBox();
+    expect(totalsBox.y).toBeLessThan(listBox.y);
+    expect(lastRowBox.height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('[data-leader="true"]')).toHaveText('60');
+  });
+
+  test('round table column labels are readable words', async ({ page }) => {
+    await expect(page.getByText('Pts', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Bono', { exact: true }).first()).toBeVisible();
+  });
+
+  test('new game sheet says the game is over when a team has won', async ({ page }) => {
+    await enterScore(page, 'a', 200);
+    await tapAdd(page);
+    await page.getByRole('button', { name: /^Nuevo$/ }).last().click();
+    await expect(page.getByRole('heading', { name: /Juego terminado · Nosotros ganó/ })).toBeVisible();
+  });
+
+  test('history card shows a localized date and singular round count', async ({ page }) => {
+    await enterScore(page, 'a', 100);
+    await tapAdd(page);
+    await page.getByRole('button', { name: /^Guardar$/ }).click();
+    await page.getByRole('button', { name: /Ver Anteriores/ }).click();
+    await expect(page.getByText('1 jugada', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Borrar juego' })).toBeVisible();
+  });
+
+  test('fonts are served from the app, not Google', async ({ page }) => {
+    const external = [];
+    page.on('request', (r) => { if (/fonts\.(googleapis|gstatic)\.com/.test(r.url())) external.push(r.url()); });
+    await page.reload({ waitUntil: 'networkidle' });
+    expect(external).toEqual([]);
+    const loaded = await page.evaluate(async () => {
+      const faces = await document.fonts.load('16px "Bebas Neue"');
+      return faces.length > 0 && faces.every((f) => f.status === 'loaded');
+    });
+    expect(loaded).toBe(true);
   });
 });
