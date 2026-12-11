@@ -52,10 +52,11 @@ test.describe('App shell', () => {
     await expect(page.getByText('Ellos').first()).toBeVisible();
   });
 
-  test('SETS scoreboard shows 0-0 by default', async ({ page }) => {
-    await expect(page.getByText('SETS')).toBeVisible();
+  test('today scoreboard shows 0-0 by default', async ({ page }) => {
+    // A single game shows today's head-to-head (HOY); a series shows SERIE.
+    await expect(page.getByText('HOY', { exact: true })).toBeVisible();
     // The two zeros flanking the dash
-    const setRow = page.locator('div').filter({ hasText: /^SETS\s*0\s*-\s*0/ }).first();
+    const setRow = page.locator('div').filter({ hasText: /^HOY\s*0\s*-\s*0/ }).first();
     await expect(setRow).toBeVisible();
   });
 
@@ -120,14 +121,20 @@ test.describe('Score entry', () => {
     await expect(page.getByText('30').first()).toBeVisible();
   });
 
-  test('only winning team scores in a round', async ({ page }) => {
-    // Both teams enter scores; only the higher one keeps the points
+  test('only one team can score in a hand', async ({ page }) => {
+    // Typing points for both teams used to silently drop the smaller number.
     await enterScore(page, 'a', 30);
     await enterScore(page, 'b', 20);
     await tapAdd(page);
 
-    // 30 should appear (winner), the losing 20 should be replaced by 0/shoe
-    await expect(page.getByText('30').first()).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText(/Solo un equipo/);
+    await expect(page.getByText('P1', { exact: true })).toHaveCount(0);
+
+    // Clearing one score lets the hand through.
+    await enterScore(page, 'b', '');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await tapAdd(page);
+    await expect(page.getByText('P1').first()).toBeVisible();
   });
 
   test('AÑADIR is disabled with empty inputs and no bonuses', async ({ page }) => {
@@ -244,7 +251,7 @@ test.describe('New Game modal', () => {
     await page.getByRole('button', { name: /^Nuevo$/ }).click();
     await page.getByRole('button', { name: /Empezar sin guardar/ }).click();
     // Rounds should be cleared
-    await expect(page.getByText('P1')).toHaveCount(0);
+    await expect(page.getByText('P1', { exact: true })).toHaveCount(0);
   });
 
   test('save and start new commits to history then resets', async ({ page }) => {
@@ -255,7 +262,7 @@ test.describe('New Game modal', () => {
     await page.getByRole('button', { name: /Guardar y empezar/ }).click();
 
     // Rounds gone
-    await expect(page.getByText('P1')).toHaveCount(0);
+    await expect(page.getByText('P1', { exact: true })).toHaveCount(0);
 
     // Open Ver Anteriores — should have 1 entry
     await page.getByRole('button', { name: /Ver Anteriores/ }).click();
@@ -268,8 +275,8 @@ test.describe('New Game modal', () => {
     await page.getByRole('button', { name: /Mejor de 3/ }).click();
     // The button should now be highlighted (we can re-open the modal and check)
     await page.getByRole('button', { name: /^Nuevo$/ }).last().click();
-    // After applying, SETS row should still be visible
-    await expect(page.getByText('SETS')).toBeVisible();
+    // After applying, the series counter should be visible
+    await expect(page.getByText('SERIE', { exact: true })).toBeVisible();
   });
 });
 
@@ -322,7 +329,7 @@ test.describe('Settings', () => {
     // Should be selected (different background)
     // Just check no error and we can navigate back
     await page.getByRole('button', { name: /Volver|Atrás/i }).first().click();
-    await expect(page.getByText('SETS')).toBeVisible();
+    await expect(page.getByText('SERIE', { exact: true })).toBeVisible();
   });
 
   test('change Paso Corrido value', async ({ page }) => {
@@ -433,7 +440,8 @@ test.describe('History view', () => {
 
     await page.getByRole('button', { name: /Ver Anteriores/ }).click();
     // Tap the date area to open detail
-    await page.locator('button').filter({ hasText: /\d+\/\d+\/\d+/ }).first().click();
+    // Match date and time, so the header's build date doesn't match first.
+    await page.locator('button').filter({ hasText: /\d+\/\d+\/\d+ \d+:\d+/ }).first().click();
     // Detail should show round-by-round
     await expect(page.getByText('P1').first()).toBeVisible();
     // Back button
@@ -538,7 +546,8 @@ test.describe('Export modal', () => {
   });
 
   test('close modal returns to history', async ({ page }) => {
-    await page.getByRole('button', { name: /cerrar/i }).click();
+    // The phone install banner also has a Cerrar button; the modal's is last.
+    await page.getByRole('button', { name: /cerrar/i }).last().click();
     await expect(page.getByRole('heading', { name: /Juegos guardados|Saved/i })).toBeVisible();
   });
 });
@@ -577,7 +586,7 @@ test.describe('Edit round modal', () => {
     const deleteBtn = page.locator('svg.lucide-trash2').locator('xpath=ancestor::button[1]').last();
     await deleteBtn.click();
     // Round gone
-    await expect(page.getByText('P1')).toHaveCount(0);
+    await expect(page.getByText('P1', { exact: true })).toHaveCount(0);
   });
 });
 
@@ -644,5 +653,96 @@ test.describe('Sugerencias button', () => {
     // We don't actually verify the URL in browser — Playwright catches navigation differently
     // Instead just verify the button is clickable (page didn't crash)
     await expect(page.getByRole('button', { name: /Sugerencias/ }).first()).toBeVisible();
+  });
+});
+
+// ============================================================
+// 15. SCORING FIXES (v0.0.26)
+// ============================================================
+
+async function startBestOf3(page) {
+  await page.getByRole('button', { name: /^Nuevo$/ }).click();
+  await page.getByRole('button', { name: /Mejor de 3/ }).click();
+  await page.getByRole('button', { name: /^Nuevo$/ }).last().click();
+}
+
+function seriesScore(page, a, b) {
+  return page.locator('div').filter({ hasText: new RegExp(`^SERIE\\s*${a}\\s*-\\s*${b}`) }).first();
+}
+
+test.describe('Scoring fixes', () => {
+  test('a win counts toward the series before saving', async ({ page }) => {
+    await startBestOf3(page);
+    await expect(seriesScore(page, 0, 0)).toBeVisible();
+    await enterScore(page, 'a', 200);
+    await tapAdd(page);
+    await expect(seriesScore(page, 1, 0)).toBeVisible();
+  });
+
+  test('saving and then starting the next game counts the win once', async ({ page }) => {
+    await startBestOf3(page);
+    await enterScore(page, 'a', 200);
+    await tapAdd(page);
+    await page.getByRole('button', { name: /^Guardar$/ }).click();
+    await expect(seriesScore(page, 1, 0)).toBeVisible();
+    await page.getByRole('button', { name: /Guardar y siguiente juego/ }).click();
+    await expect(seriesScore(page, 1, 0)).toBeVisible();
+    await expect(page.getByText('P1', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: /Ver Anteriores/ }).click();
+    await expect(page.locator('text=/\\d+ jugadas?/')).toHaveCount(1);
+  });
+
+  test('discarding an unsaved won game takes it back out of the series', async ({ page }) => {
+    await startBestOf3(page);
+    await enterScore(page, 'b', 200);
+    await tapAdd(page);
+    await expect(seriesScore(page, 0, 1)).toBeVisible();
+    await page.getByRole('button', { name: /^Nuevo$/ }).click();
+    await page.getByRole('button', { name: /Empezar sin guardar/ }).click();
+    await expect(seriesScore(page, 0, 0)).toBeVisible();
+  });
+
+  test('score entry locks once a team wins', async ({ page }) => {
+    await enterScore(page, 'a', 200);
+    await tapAdd(page);
+    await expect(page.locator('input[inputmode="numeric"][placeholder="0"]')).toHaveCount(0);
+    await page.getByRole('button', { name: /Guardar y siguiente juego/ }).click();
+    await expect(page.locator('input[inputmode="numeric"][placeholder="0"]')).toHaveCount(2);
+    await expect(page.getByText('P1', { exact: true })).toHaveCount(0);
+  });
+
+  test('Deshacer takes back the hand just added', async ({ page }) => {
+    await enterScore(page, 'a', 50);
+    await tapAdd(page);
+    await expect(page.getByText('P1').first()).toBeVisible();
+    await page.getByRole('button', { name: /^Deshacer$/ }).click();
+    await expect(page.getByText('P1', { exact: true })).toHaveCount(0);
+    await expect(page.locator('input[inputmode="numeric"][placeholder="0"]').first()).toHaveValue('50');
+  });
+
+  test('Terminar ronda ends the game with the chosen winner and counts for the series', async ({ page }) => {
+    await startBestOf3(page);
+    await enterScore(page, 'a', 50);
+    await tapAdd(page);
+    await page.getByRole('button', { name: /Terminar ronda/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(/Quién ganó/);
+    await dialog.getByRole('button', { name: /Ellos/ }).click();
+    await expect(page.getByText(/ELLOS GANARON/)).toBeVisible();
+    await expect(seriesScore(page, 0, 1)).toBeVisible();
+
+    // Reopening takes the win back out.
+    await page.getByRole('button', { name: /Reabrir juego/ }).click();
+    await expect(seriesScore(page, 0, 0)).toBeVisible();
+    await expect(page.locator('input[inputmode="numeric"][placeholder="0"]')).toHaveCount(2);
+  });
+
+  test('Terminar ronda can be cancelled', async ({ page }) => {
+    await enterScore(page, 'a', 50);
+    await tapAdd(page);
+    await page.getByRole('button', { name: /Terminar ronda/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Cancelar/ }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText(/GANARON/)).toHaveCount(0);
   });
 });

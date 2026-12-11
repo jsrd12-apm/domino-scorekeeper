@@ -157,3 +157,54 @@ button:active.\\active\\:scale-90 { transform: scale(0.90); }
 .install-banner + .app-header {
   padding-top: 1rem;
 }
+
+/* Utilities the components already use but that were never defined here
+   (added in v0.0.26; without them some grids collapsed to one column and
+   bottom sheets stretched to full height). */
+.-m-1 { margin: -0.25rem; }
+.mb-0\.5 { margin-bottom: 0.125rem; }
+.mb-1\.5 { margin-bottom: 0.375rem; }
+.mt-4 { margin-top: 1rem; }
+.p-0\.5 { padding: 0.125rem; }
+.pb-2 { padding-bottom: 0.5rem; }
+.pt-3 { padding-top: 0.75rem; }
+.pl-4 { padding-left: 1rem; }
+.pr-1 { padding-right: 0.25rem; }
+.px-1\.5 { padding-left: 0.375rem; padding-right: 0.375rem; }
+.py-8 { padding-top: 2rem; padding-bottom: 2rem; }
+.left-0 { left: 0; }
+.right-0 { right: 0; }
+.z-40 { z-index: 40; }
+.max-w-sm { max-width: 24rem; }
+.max-h-24 { max-height: 6rem; }
+.max-h-\[85vh\] { max-height: 85vh; }
+.items-end { align-items: flex-end; }
+.flex-wrap { flex-wrap: wrap; }
+.shrink-0 { flex-shrink: 0; }
+.text-left { text-align: left; }
+.text-\[11px\] { font-size: 11px; }
+.grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-cols-\[1fr_auto\] { grid-template-columns: 1fr auto; }
+.grid-cols-\[auto_1fr_auto\] { grid-template-columns: auto 1fr auto; }
+.rounded-t-xl { border-top-left-radius: 0.75rem; border-top-right-radius: 0.75rem; }
+.bg-transparent { background-color: transparent; }
+.outline-none { outline: 2px solid transparent; outline-offset: 2px; }
+.border-2 { border-width: 2px; border-style: solid; }
+.border-b { border-bottom-width: 1px; border-bottom-style: solid; }
+.border-t { border-top-width: 1px; border-top-style: solid; }
+.active\:opacity-60:active { opacity: 0.6; }
+.disabled\:opacity-60:disabled { opacity: 0.6; cursor: not-allowed; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0;
+}
+@media (min-width: 640px) {
+  .sm\:items-center { align-items: center; }
+  .sm\:rounded-xl { border-radius: 0.75rem; }
+}
+
+/* Visible keyboard focus */
+button:focus-visible, input:focus-visible, a:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}

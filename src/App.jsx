@@ -14,10 +14,15 @@ import {
   saveFingerprint,
   startOfTodayMs,
   winnerSide,
+  gameWinner,
+  syncSeriesWithWinner,
+  uncountCurrentGame,
+  seriesWinnerSide,
+  roundEntryProblem,
 } from './scoring.js';
 
 // ==== Edit these defaults before deploying ====
-const APP_VERSION = '0.0.25';
+const APP_VERSION = '0.0.26';
 const BUILD_DATE = (process.env.BUILD_DATE || '');
 const BUILT_CACHE_VERSION = (process.env.CACHE_VERSION || '');
 
@@ -218,6 +223,18 @@ const STRINGS = {
     csv_rounds: 'Jugadas',
     csv_detail: 'Detalle',
     text_export_title: 'DOMINÓ',
+    entry_both: 'Solo un equipo gana la mano. Borra los puntos de uno de los dos.',
+    end_round: 'Terminar ronda',
+    end_round_q: '¿Quién ganó la ronda?',
+    end_round_hint: 'Termina el juego ahora sin anotar los puntos finales. Cuenta para la serie igual que una victoria normal.',
+    ended_early: 'Terminado antes',
+    undo: 'Deshacer',
+    round_added: 'Jugada anotada',
+    round_ended: 'Ronda terminada',
+    game_over_hint: 'Juego terminado. Toca una jugada para corregirla.',
+    next_game: 'Guardar y siguiente juego',
+    new_series: 'Guardar y nueva serie',
+    reopen_game: 'Reabrir juego',
   },
   en: {
     new: 'New',
@@ -405,6 +422,18 @@ const STRINGS = {
     csv_rounds: 'Rounds',
     csv_detail: 'Detail',
     text_export_title: 'DOMINÓ',
+    entry_both: 'Only one team wins a hand. Clear one of the two scores.',
+    end_round: 'End round',
+    end_round_q: 'Who won the round?',
+    end_round_hint: 'Ends the game now without entering the final points. It counts toward the series like a normal win.',
+    ended_early: 'Ended early',
+    undo: 'Undo',
+    round_added: 'Round added',
+    round_ended: 'Round ended',
+    game_over_hint: 'Game over. Tap a round to correct it.',
+    next_game: 'Save and next game',
+    new_series: 'Save and new series',
+    reopen_game: 'Reopen game',
   },
 };
 
@@ -415,6 +444,9 @@ const DEFAULT_STATE = {
   setsA: 0,
   setsB: 0,
   lastSavedFingerprint: null,
+  forcedWinner: null,
+  countedWinner: null,
+  countedAdded: false,
   teamA: { id: createId(), name: 'Nosotros', p1: 'Jugador Uno', p2: 'Jugador Dos' },
   teamB: { id: createId(), name: 'Ellos', p1: 'Jugador Tres', p2: 'Jugador Cuatro' },
   pasoValue: 25,
@@ -468,6 +500,9 @@ export default function DominoScorekeeper() {
   const [noCabenToast, setNoCabenToast] = useState(null);
   const [showContributors, setShowContributors] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [entryError, setEntryError] = useState(null);
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const [undo, setUndo] = useState(null); // { message, prev: {state, scoreA, scoreB, pending}, key }
 
   const t = STRINGS[state.lang];
   const roundsScrollRef = useRef(null);
@@ -480,6 +515,15 @@ export default function DominoScorekeeper() {
           const parsed = JSON.parse(v);
           delete parsed.setHandledForRounds;
           parsed.rounds = (parsed.rounds || []).map(migrateRound);
+          if (parsed.countedWinner === undefined) {
+            // Before v0.0.26 a win only counted toward the series once the game was saved.
+            const totals = roundTotals(parsed.rounds);
+            const side = winnerSide({ totalA: totals.totalA, totalB: totals.totalB, target: parsed.target || DEFAULT_STATE.target });
+            const fp = saveFingerprint({ rounds: parsed.rounds, totalA: totals.totalA, totalB: totals.totalB });
+            const alreadyCounted = !!side && parsed.lastSavedFingerprint === fp;
+            parsed.countedWinner = alreadyCounted ? side : null;
+            parsed.countedAdded = alreadyCounted && (parsed.bestOf || 1) > 1;
+          }
           setState({
             ...DEFAULT_STATE,
             ...parsed,
@@ -528,10 +572,54 @@ export default function DominoScorekeeper() {
   }, [noCabenToast]);
 
   const { totalA, totalB } = roundTotals(state.rounds);
-  const currentWinnerSide = winnerSide({ totalA, totalB, target: state.target });
+  const currentWinnerSide = gameWinner({ totalA, totalB, target: state.target, forcedWinner: state.forcedWinner });
   const winner =
     currentWinnerSide === 'a' ? state.teamA.name :
     currentWinnerSide === 'b' ? state.teamB.name : null;
+
+  // A win counts toward the series as soon as it happens (and is taken back if
+  // the winning round is undone or edited away).
+  useEffect(() => {
+    if (!loaded) return;
+    const patch = syncSeriesWithWinner(state, currentWinnerSide);
+    if (patch) setState((s) => ({ ...s, ...patch }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, currentWinnerSide, state.countedWinner, state.bestOf]);
+
+  useEffect(() => {
+    if (!undo) return undefined;
+    const timer = window.setTimeout(() => setUndo(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [undo]);
+
+  useEffect(() => {
+    if (!entryError) return undefined;
+    setEntryError(null);
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scoreA, scoreB]);
+
+  const snapshot = () => ({
+    state,
+    scoreA,
+    scoreB,
+    pending: { pendingPasoA, pendingPasoB, pendingTenA, pendingTenB },
+  });
+
+  const offerUndo = (message) => setUndo({ message, prev: snapshot(), key: Date.now() });
+
+  const doUndo = () => {
+    if (!undo) return;
+    const { prev } = undo;
+    setState(prev.state);
+    setScoreA(prev.scoreA);
+    setScoreB(prev.scoreB);
+    setPendingPasoA(prev.pending.pendingPasoA);
+    setPendingPasoB(prev.pending.pendingPasoB);
+    setPendingTenA(prev.pending.pendingTenA);
+    setPendingTenB(prev.pending.pendingTenB);
+    setUndo(null);
+  };
 
   const update = (patch) => setState((s) => ({ ...s, ...patch }));
   const updateTeam = (team, patch) => setState((s) => ({ ...s, [team]: { ...s[team], ...patch } }));
@@ -540,7 +628,10 @@ export default function DominoScorekeeper() {
     const a = parseInt(scoreA) || 0;
     const b = parseInt(scoreB) || 0;
     const totalPending = pendingPasoA + pendingPasoB + pendingTenA + pendingTenB;
-    if (a === 0 && b === 0 && totalPending === 0) return;
+    if (currentWinnerSide) return;
+    const problem = roundEntryProblem({ a, b, pendingCount: totalPending });
+    if (problem === 'both') { setEntryError('both'); return; }
+    if (problem) return;
 
     const winnerA = a >= b;
     const bonusA = pendingPasoA * state.pasoValue + pendingTenA * state.bonus10Value;
@@ -555,7 +646,9 @@ export default function DominoScorekeeper() {
       tenCountA: pendingTenA,
       tenCountB: pendingTenB,
     };
+    offerUndo(`${t.round_added}: P${state.rounds.length + 1}`);
     setState((s) => ({ ...s, rounds: [...s.rounds, round] }));
+    setEntryError(null);
     setScoreA('');
     setScoreB('');
     setPendingPasoA(0);
@@ -563,6 +656,23 @@ export default function DominoScorekeeper() {
     setPendingTenA(0);
     setPendingTenB(0);
     setNoCabenToast(false);
+  };
+
+  const endRoundWith = (side) => {
+    setConfirmingEnd(false);
+    if (side !== 'a' && side !== 'b') return;
+    const name = side === 'a' ? state.teamA.name : state.teamB.name;
+    offerUndo(`${t.round_ended}: ${name}`);
+    setState((s) => ({ ...s, forcedWinner: side }));
+    setScoreA('');
+    setScoreB('');
+    clearAllPending();
+    setPickingBonusType(null);
+  };
+
+  const reopenGame = () => {
+    offerUndo(t.reopen_game);
+    setState((s) => ({ ...s, forcedWinner: null }));
   };
 
   // Bonus button always opens the team picker
@@ -634,7 +744,26 @@ export default function DominoScorekeeper() {
   };
 
   const resetGame = (nextBestOf = state.bestOf) => {
-    setState((s) => ({ ...applyModeChange(s, nextBestOf), rounds: [], lastSavedFingerprint: null }));
+    setState((s) => {
+      const totals = roundTotals(s.rounds);
+      const fp = saveFingerprint({ rounds: s.rounds, totalA: totals.totalA, totalB: totals.totalB });
+      const alreadySaved = s.rounds.length > 0 && s.lastSavedFingerprint === fp;
+      // A game thrown away without saving doesn't count toward the series.
+      const base = alreadySaved ? { ...s } : { ...s, ...uncountCurrentGame(s) };
+      const next = applyModeChange(base, nextBestOf);
+      const seriesOver = !!seriesWinnerSide(next);
+      return {
+        ...next,
+        setsA: seriesOver ? 0 : next.setsA,
+        setsB: seriesOver ? 0 : next.setsB,
+        rounds: [],
+        lastSavedFingerprint: null,
+        forcedWinner: null,
+        countedWinner: null,
+        countedAdded: false,
+      };
+    });
+    setUndo(null);
     setScoreA('');
     setScoreB('');
     clearAllPending();
@@ -647,6 +776,7 @@ export default function DominoScorekeeper() {
   const buildHistoryEntry = (gameState, entryBestOf, totals, winnerName, fingerprint, setsAfter) => ({
     id: Date.now(),
     date: new Date().toISOString(),
+    endedEarly: !!gameState.forcedWinner,
     teamA: { ...gameState.teamA },
     teamB: { ...gameState.teamB },
     target: gameState.target,
@@ -666,14 +796,14 @@ export default function DominoScorekeeper() {
     const entryBestOf = Number(nextBestOf) || 1;
     const modeChanged = state.bestOf !== entryBestOf;
     const totals = roundTotals(state.rounds);
-    const winningSide = winnerSide({ totalA: totals.totalA, totalB: totals.totalB, target: state.target });
+    const winningSide = currentWinnerSide;
     const winnerName = winningSide === 'a' ? state.teamA.name : winningSide === 'b' ? state.teamB.name : null;
     const fingerprint = saveFingerprint({ rounds: state.rounds, totalA: totals.totalA, totalB: totals.totalB });
     const duplicate = isDuplicateSave(history, fingerprint) && state.lastSavedFingerprint === fingerprint;
     const shouldSave = state.rounds.length > 0 && !duplicate;
-    const setsAfter = (!modeChanged && shouldSave)
-      ? incrementSets({ bestOf: entryBestOf, setsA: state.setsA, setsB: state.setsB, winner: winningSide })
-      : { setsA: state.setsA, setsB: state.setsB };
+    // The series score already includes this game's win (it counts as soon as it happens).
+    const setsAfter = { setsA: state.setsA, setsB: state.setsB };
+    const seriesOver = !!seriesWinnerSide({ bestOf: state.bestOf, ...setsAfter });
 
     if (shouldSave) {
       setHistory((h) => [
@@ -688,13 +818,18 @@ export default function DominoScorekeeper() {
         ...next,
         rounds: [],
         lastSavedFingerprint: null,
-        setsA: modeChanged || entryBestOf === 1 ? 0 : setsAfter.setsA,
-        setsB: modeChanged || entryBestOf === 1 ? 0 : setsAfter.setsB,
+        forcedWinner: null,
+        countedWinner: null,
+        countedAdded: false,
+        // Once a series is decided, the next game starts a new series.
+        setsA: modeChanged || entryBestOf === 1 || seriesOver ? 0 : setsAfter.setsA,
+        setsB: modeChanged || entryBestOf === 1 || seriesOver ? 0 : setsAfter.setsB,
       };
     });
     setScoreA('');
     setScoreB('');
     clearAllPending();
+    setUndo(null);
     setConfirmingNew(false);
   };
 
@@ -706,26 +841,18 @@ export default function DominoScorekeeper() {
   const saveCurrentToHistory = () => {
     if (state.rounds.length === 0) return false;
     const totals = roundTotals(state.rounds);
-    const winningSide = winnerSide({ totalA: totals.totalA, totalB: totals.totalB, target: state.target });
+    const winningSide = currentWinnerSide;
     const winnerName = winningSide === 'a' ? state.teamA.name : winningSide === 'b' ? state.teamB.name : null;
     const fingerprint = saveFingerprint({ rounds: state.rounds, totalA: totals.totalA, totalB: totals.totalB });
     if (isDuplicateSave(history, fingerprint) && state.lastSavedFingerprint === fingerprint) return false;
 
-    const setsAfter = incrementSets({
-      bestOf: state.bestOf,
-      setsA: state.setsA,
-      setsB: state.setsB,
-      winner: winningSide,
-    });
+    // The series score already counts this game's win, so saving doesn't change it.
+    const setsAfter = { setsA: state.setsA, setsB: state.setsB };
     setHistory((h) => [
       buildHistoryEntry(state, state.bestOf, totals, winnerName, fingerprint, setsAfter),
       ...h,
     ]);
-    if (setsAfter.setsA !== state.setsA || setsAfter.setsB !== state.setsB) {
-      setState((s) => ({ ...s, ...setsAfter, lastSavedFingerprint: fingerprint }));
-    } else {
-      setState((s) => ({ ...s, lastSavedFingerprint: fingerprint }));
-    }
+    setState((s) => ({ ...s, lastSavedFingerprint: fingerprint }));
     return true;
   };
 
@@ -946,10 +1073,37 @@ export default function DominoScorekeeper() {
             upToDateFlash={upToDateFlash}
             update={update}
             onShowContributors={() => setShowContributors(true)}
+            entryError={entryError}
+            onEndRound={() => setConfirmingEnd(true)}
+            onNextGame={() => handleSaveAndNew(state.bestOf)}
+            onReopen={reopenGame}
           />
         )}
 
         {view === 'settings' && <SettingsView t={t} state={state} update={update} onClose={() => setView('game')} />}
+        {undo && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed left-0 right-0 z-40 flex justify-center px-3"
+            style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+          >
+            <div
+              key={undo.key}
+              className="flex items-center gap-3 pl-4 pr-1 py-1 rounded-lg shadow-lg max-w-md w-full"
+              style={{ background: C.blueDark, color: 'white' }}
+            >
+              <span className="flex-1 text-sm font-semibold truncate">{undo.message}</span>
+              <button
+                onClick={doUndo}
+                className="px-3 rounded-md font-bold text-sm active:scale-95 transition"
+                style={{ minHeight: '44px', color: C.gold }}
+              >
+                {t.undo}
+              </button>
+            </div>
+          </div>
+        )}
         {view === 'about' && <AboutView t={t} state={state} onClose={() => setView('game')} />}
         {view === 'history' && (
           <HistoryView t={t} state={state} history={history} onDelete={deleteHistoryGame} onClose={() => setView('game')} />
@@ -971,6 +1125,15 @@ export default function DominoScorekeeper() {
           onSaveAndNew={handleSaveAndNew}
           onDiscardAndNew={handleDiscardAndNew}
           onCancel={() => setConfirmingNew(false)}
+        />
+      )}
+
+      {confirmingEnd && (
+        <EndRoundModal
+          t={t}
+          state={state}
+          onPick={endRoundWith}
+          onCancel={() => setConfirmingEnd(false)}
         />
       )}
 
@@ -1086,7 +1249,9 @@ function GameView(p) {
     clearPendingBonusForTeam, clearAllPending,
     noCabenToast, setNoCabenToast,
     editingField, setEditingField, updateTeam, addRound, setEditingRound, roundsScrollRef,
-    checkForUpdates, updating, upToDateFlash, update, onShowContributors } = p;
+    checkForUpdates, updating, upToDateFlash, update, onShowContributors,
+    entryError, onEndRound, onNextGame, onReopen } = p;
+  const seriesSide = seriesWinnerSide(state);
 
   // (totalPendingBonus computed inline where needed)
 
@@ -1121,10 +1286,38 @@ function GameView(p) {
 
 
 
+      {winner ? (
+        <div className="mb-2 p-3 rounded-lg text-center" style={{ background: '#f8fafc', border: `1px solid ${C.border}` }}>
+          <div className="text-xs mb-2" style={{ color: C.textLight }}>{t.game_over_hint}</div>
+          <button
+            onClick={onNextGame}
+            className="w-full rounded-lg font-bold active:scale-95 transition flex items-center justify-center gap-2"
+            style={{ background: C.blue, color: 'white', minHeight: '52px', fontFamily: '"Bebas Neue", sans-serif', letterSpacing: '0.05em', fontSize: '18px' }}
+          >
+            <Save size={18} /> {seriesSide ? t.new_series : t.next_game}
+          </button>
+          {state.forcedWinner && (
+            <button
+              onClick={onReopen}
+              className="mt-2 w-full rounded-lg font-semibold text-sm active:scale-95 transition"
+              style={{ background: 'white', color: C.blue, border: `1px solid ${C.border}`, minHeight: '44px' }}
+            >
+              {t.reopen_game}
+            </button>
+          )}
+        </div>
+      ) : (
+      <>
       <div className="grid grid-cols-2 gap-2 mb-2">
-        <ScoreBox value={scoreA} onChange={setScoreA} onEnter={addRound} accent={C.red} />
-        <ScoreBox value={scoreB} onChange={setScoreB} onEnter={addRound} accent={C.blue} />
+        <ScoreBox value={scoreA} onChange={setScoreA} onEnter={addRound} accent={C.red} label={state.teamA.name} invalid={entryError === 'both'} />
+        <ScoreBox value={scoreB} onChange={setScoreB} onEnter={addRound} accent={C.blue} label={state.teamB.name} invalid={entryError === 'both'} />
       </div>
+
+      {entryError === 'both' && (
+        <div role="alert" className="mb-2 px-3 py-2 rounded-lg text-sm font-semibold" style={{ background: C.redLight, color: C.redDark, border: `1px solid ${C.red}` }}>
+          {t.entry_both}
+        </div>
+      )}
 
       {noCabenToast && (
         <div
@@ -1216,6 +1409,18 @@ function GameView(p) {
             {t.cancel}
           </button>
         </div>
+      )}
+
+      {state.rounds.length > 0 && (
+        <button
+          onClick={onEndRound}
+          className="w-full mb-2 rounded-lg font-bold text-sm active:scale-95 transition flex items-center justify-center gap-2"
+          style={{ background: 'white', color: C.blueDark, border: `2px dashed ${C.borderDark}`, minHeight: '44px' }}
+        >
+          <Trophy size={16} /> {t.end_round}
+        </button>
+      )}
+      </>
       )}
 
       {/* Rounds table */}
@@ -1587,17 +1792,19 @@ function EditableLine({ value, editing, onEdit, onSave, onChange, size, accent }
   );
 }
 
-function ScoreBox({ value, onChange, onEnter, accent }) {
+function ScoreBox({ value, onChange, onEnter, accent, label, invalid }) {
   return (
     <input
       type="number" inputMode="numeric" placeholder="0"
+      aria-label={label}
+      aria-invalid={invalid ? 'true' : undefined}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => e.key === 'Enter' && onEnter()}
       className="w-full rounded-lg px-2 text-center font-bold outline-none transition"
       style={{
-        border: `2px solid ${value ? accent : C.borderDark}`,
-        color: accent, background: 'white', fontFamily: '"Bebas Neue", sans-serif',
+        border: `2px solid ${invalid ? C.redDark : value ? accent : C.borderDark}`,
+        color: accent, background: invalid ? C.redLight : 'white', fontFamily: '"Bebas Neue", sans-serif',
         fontSize: '32px', height: '64px',
       }}
     />
@@ -1684,6 +1891,53 @@ function NewGameModal({ t, state, roundCount, onSaveAndNew, onDiscardAndNew, onC
             {t.cancel}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// =================== END ROUND MODAL ===================
+function EndRoundModal({ t, state, onPick, onCancel }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onCancel(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
+  const { totalA, totalB } = roundTotals(state.rounds);
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.5)', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+      onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby="end-round-title" className="w-full max-w-sm rounded-xl p-4" style={{ background: 'white' }}>
+        <h3 id="end-round-title" className="text-lg font-bold mb-1 text-center" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blue, letterSpacing: '0.05em' }}>
+          {t.end_round_q}
+        </h3>
+        <p className="text-xs mb-3 text-center" style={{ color: C.textLight, lineHeight: 1.4 }}>{t.end_round_hint}</p>
+        <div className="grid grid-cols-2 gap-2 mb-2">
+          {[
+            { side: 'a', team: state.teamA, total: totalA, color: C.red },
+            { side: 'b', team: state.teamB, total: totalB, color: C.blue },
+          ].map(({ side, team, total, color }) => (
+            <button
+              key={side}
+              onClick={() => onPick(side)}
+              className="rounded-lg font-bold active:scale-95 transition flex flex-col items-center justify-center py-2"
+              style={{ background: color, color: 'white', minHeight: '64px' }}
+            >
+              <span style={{ fontFamily: '"Bebas Neue", sans-serif', fontSize: '20px', letterSpacing: '0.03em' }}>{team.name}</span>
+              <span className="text-xs" style={{ opacity: 0.9 }}>{total}</span>
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={onCancel}
+          className="w-full rounded-lg font-medium text-sm active:scale-95 transition"
+          style={{ background: 'white', color: C.textLight, border: `1px solid ${C.border}`, minHeight: '44px' }}
+        >
+          {t.cancel}
+        </button>
       </div>
     </div>
   );
@@ -1825,7 +2079,7 @@ function SettingsView({ t, state, update, onClose }) {
           {[1, 3, 5].map((n) => (
             <button
               key={n}
-              onClick={() => update(applyModeChange(state, n))}
+              onClick={() => update({ ...applyModeChange(state, n), countedWinner: null, countedAdded: false })}
               className="py-2.5 rounded-lg font-bold active:scale-95 transition text-sm"
               style={{
                 background: state.bestOf === n ? C.blue : 'white',
@@ -2452,7 +2706,7 @@ function HistoryCard({ game, t, onDelete, onOpen }) {
         <TeamSummary team={game.teamB} total={game.totalB} accent={C.blue} isWinner={!aWon && game.winner === game.teamB.name} />
       </button>
       <div className="text-[10px] tracking-wider text-center mt-2" style={{ color: C.textLight }}>
-        {game.rounds.length} {t.rounds_word}
+        {game.rounds.length} {t.rounds_word}{game.endedEarly ? ` · ${t.ended_early}` : ''}
       </div>
     </div>
   );
