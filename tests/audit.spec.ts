@@ -71,9 +71,10 @@ async function addRound(page: Page) {
 }
 
 async function bonus(page: Page, kind: 'corrido' | 'ten', team: 'a' | 'b') {
-  if (kind === 'corrido') await page.getByRole('button', { name: /CORRIDO/i }).first().click();
-  else await page.getByRole('button', { name: /^\+10$/ }).first().click();
-  await page.getByRole('button', { name: team === 'a' ? /^Nosotros$|^Casa$/ : /^Ellos$/ }).nth(1).click();
+  // One tap per team since v0.0.27 (no team picker).
+  const teamName = team === 'a' ? '(Nosotros|Casa)' : 'Ellos';
+  const name = kind === 'corrido' ? new RegExp(`^CORRIDO.*${teamName}$`) : new RegExp(`^\\+10\\s*${teamName}$`);
+  await page.getByRole('button', { name }).click();
 }
 
 async function totals(page: Page) {
@@ -176,13 +177,11 @@ test.describe('local regression coverage for v0.0.18 fixes', () => {
     await addRound(page);
     await page.getByText(/^180$/).last().waitFor();
 
-    await page.getByRole('button', { name: /CORRIDO/i }).first().click();
-    await page.getByRole('button', { name: /^Nosotros$/ }).nth(1).click();
+    await bonus(page, 'corrido', 'a');
     await page.getByText('No caben').waitFor();
     await expect(page.getByText(/^P3$/)).toHaveCount(0);
 
-    await page.getByRole('button', { name: /CORRIDO/i }).first().click();
-    await page.getByRole('button', { name: /^Nosotros$/ }).nth(1).click();
+    await bonus(page, 'corrido', 'a');
     await expect(page.getByText('No caben')).toBeVisible();
     await expect(page.getByText(/^P3$/)).toHaveCount(0);
   });
