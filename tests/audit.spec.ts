@@ -120,13 +120,13 @@ test.describe('local regression coverage for v0.0.18 fixes', () => {
     await addRound(page);
     await clickByText(page, /Nuevo/);
     await clickByText(page, /Guardar y empezar nuevo/);
-    await expectSetCounter(page, /SETS1-0/);
+    await expectSetCounter(page, /SERIE1-0/);
 
     await fillScores(page, 200, undefined);
     await addRound(page);
     await saveCurrentGame(page);
 
-    await expectSetCounter(page, /SETS2-0/);
+    await expectSetCounter(page, /SERIE2-0/);
     await page.getByText(/GANARON LA SERIE/).waitFor();
   });
 
@@ -148,7 +148,7 @@ test.describe('local regression coverage for v0.0.18 fixes', () => {
     await addRound(page);
     await saveCurrentGame(page);
 
-    await expectSetCounter(page, /SETS2-0/);
+    await expectSetCounter(page, /SERIE2-0/);
     await page.getByText(/CASA GANARON LA SERIE/).waitFor();
   });
 
@@ -256,7 +256,7 @@ async function runTarget(target: AuditTarget) {
     await shot(page, target.name, 'd-new-modal', logs);
     await clickByText(page, /Mejor de 3/);
     await clickByText(page, /Guardar y empezar nuevo/);
-    record(logs, `after save-and-new setsText=${await page.getByText(/SETS/).locator('..').first().textContent().catch(() => '')}`);
+    record(logs, `after save-and-new setsText=${await page.getByText(/SERIE/).locator('..').first().textContent().catch(() => '')}`);
 
     await fillScores(page, 200, undefined);
     await addRound(page);

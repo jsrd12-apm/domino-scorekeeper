@@ -139,3 +139,65 @@ export function startOfTodayMs(now = new Date()) {
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
+
+// Winner of the game in progress. A game ended early with "Terminar ronda"
+// carries forcedWinner ('a' | 'b'), which overrides the totals.
+export function gameWinner({ totalA, totalB, target, forcedWinner = null }) {
+  if (forcedWinner === 'a' || forcedWinner === 'b') return forcedWinner;
+  return winnerSide({ totalA, totalB, target });
+}
+
+// Keeps the series score in step with the game in progress, so a win counts
+// the moment it happens (no need to press Guardar first).
+// state.countedWinner: side whose win of the current game is already reflected
+// state.countedAdded: whether that win actually added a set (false once clinched)
+// Returns a patch for state, or null when nothing needs to change.
+export function syncSeriesWithWinner(state, winner) {
+  const counted = state.countedWinner || null;
+  const next = winner || null;
+  if (counted === next) return null;
+  let setsA = Number(state.setsA || 0);
+  let setsB = Number(state.setsB || 0);
+  if (counted && state.countedAdded) {
+    if (counted === 'a') setsA = Math.max(0, setsA - 1);
+    else setsB = Math.max(0, setsB - 1);
+  }
+  let added = false;
+  if (next) {
+    const inc = incrementSets({ bestOf: state.bestOf, setsA, setsB, winner: next });
+    added = inc.setsA !== setsA || inc.setsB !== setsB;
+    setsA = inc.setsA;
+    setsB = inc.setsB;
+  }
+  return { setsA, setsB, countedWinner: next, countedAdded: added };
+}
+
+// Takes the current game's counted win back out of the series score
+// (used when a game is discarded without saving).
+export function uncountCurrentGame(state) {
+  let setsA = Number(state.setsA || 0);
+  let setsB = Number(state.setsB || 0);
+  if (state.countedWinner && state.countedAdded) {
+    if (state.countedWinner === 'a') setsA = Math.max(0, setsA - 1);
+    else setsB = Math.max(0, setsB - 1);
+  }
+  return { setsA, setsB, countedWinner: null, countedAdded: false };
+}
+
+export function seriesWinnerSide({ bestOf, setsA, setsB }) {
+  if (!bestOf || bestOf <= 1) return null;
+  const setsToWin = Math.ceil(bestOf / 2);
+  if (setsA >= setsToWin) return 'a';
+  if (setsB >= setsToWin) return 'b';
+  return null;
+}
+
+// A hand (mano) is won by one team only. Returns 'both' when both scores were
+// typed, 'empty' when nothing was entered, or null when the entry is fine.
+export function roundEntryProblem({ a, b, pendingCount = 0 }) {
+  const na = Number(a) || 0;
+  const nb = Number(b) || 0;
+  if (na > 0 && nb > 0) return 'both';
+  if (na === 0 && nb === 0 && !pendingCount) return 'empty';
+  return null;
+}

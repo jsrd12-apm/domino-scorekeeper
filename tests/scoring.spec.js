@@ -9,6 +9,11 @@ import {
   migrateRound,
   roundTotals,
   saveFingerprint,
+  gameWinner,
+  syncSeriesWithWinner,
+  uncountCurrentGame,
+  seriesWinnerSide,
+  roundEntryProblem,
 } from '../src/scoring.js';
 
 test.describe('scoring domain helpers', () => {
@@ -148,5 +153,51 @@ test.describe('scoring domain helpers', () => {
       target: 200,
       strictMode: true,
     })).toBe(false);
+  });
+});
+
+test.describe('series and early-end helpers', () => {
+  test('forced winner overrides totals', () => {
+    expect(gameWinner({ totalA: 50, totalB: 120, target: 200, forcedWinner: 'a' })).toBe('a');
+    expect(gameWinner({ totalA: 50, totalB: 210, target: 200 })).toBe('b');
+    expect(gameWinner({ totalA: 50, totalB: 120, target: 200 })).toBe(null);
+  });
+
+  test('a win is added to the series once and taken back when it goes away', () => {
+    const base = { bestOf: 3, setsA: 0, setsB: 0, countedWinner: null, countedAdded: false };
+    const won = { ...base, ...syncSeriesWithWinner(base, 'a') };
+    expect(won).toMatchObject({ setsA: 1, setsB: 0, countedWinner: 'a', countedAdded: true });
+    expect(syncSeriesWithWinner(won, 'a')).toBe(null);
+    const undone = { ...won, ...syncSeriesWithWinner(won, null) };
+    expect(undone).toMatchObject({ setsA: 0, setsB: 0, countedWinner: null });
+    const flipped = { ...won, ...syncSeriesWithWinner(won, 'b') };
+    expect(flipped).toMatchObject({ setsA: 0, setsB: 1, countedWinner: 'b' });
+  });
+
+  test('a clinched series is not pushed past the clinch', () => {
+    const s = { bestOf: 3, setsA: 2, setsB: 0, countedWinner: null, countedAdded: false };
+    const next = { ...s, ...syncSeriesWithWinner(s, 'a') };
+    expect(next).toMatchObject({ setsA: 2, countedWinner: 'a', countedAdded: false });
+    expect({ ...next, ...syncSeriesWithWinner(next, null) }).toMatchObject({ setsA: 2 });
+  });
+
+  test('single games never add sets', () => {
+    const s = { bestOf: 1, setsA: 0, setsB: 0 };
+    expect(syncSeriesWithWinner(s, 'a')).toMatchObject({ setsA: 0, setsB: 0, countedAdded: false });
+  });
+
+  test('uncounting removes only what was added', () => {
+    expect(uncountCurrentGame({ setsA: 1, setsB: 1, countedWinner: 'b', countedAdded: true })).toMatchObject({ setsA: 1, setsB: 0 });
+    expect(uncountCurrentGame({ setsA: 2, setsB: 0, countedWinner: 'a', countedAdded: false })).toMatchObject({ setsA: 2, setsB: 0 });
+  });
+
+  test('series winner and entry checks', () => {
+    expect(seriesWinnerSide({ bestOf: 3, setsA: 2, setsB: 1 })).toBe('a');
+    expect(seriesWinnerSide({ bestOf: 5, setsA: 2, setsB: 1 })).toBe(null);
+    expect(seriesWinnerSide({ bestOf: 1, setsA: 5, setsB: 0 })).toBe(null);
+    expect(roundEntryProblem({ a: '30', b: '20' })).toBe('both');
+    expect(roundEntryProblem({ a: '', b: '' })).toBe('empty');
+    expect(roundEntryProblem({ a: '', b: '', pendingCount: 1 })).toBe(null);
+    expect(roundEntryProblem({ a: '30', b: '' })).toBe(null);
   });
 });
