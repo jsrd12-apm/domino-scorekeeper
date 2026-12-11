@@ -22,7 +22,7 @@ import {
 } from './scoring.js';
 
 // ==== Edit these defaults before deploying ====
-const APP_VERSION = '0.0.26';
+const APP_VERSION = '0.0.27';
 const BUILD_DATE = (process.env.BUILD_DATE || '');
 const BUILT_CACHE_VERSION = (process.env.CACHE_VERSION || '');
 
@@ -235,6 +235,12 @@ const STRINGS = {
     next_game: 'Guardar y siguiente juego',
     new_series: 'Guardar y nueva serie',
     reopen_game: 'Reabrir juego',
+    add_round: 'Añadir jugada',
+    to_go: (left, target) => `faltan ${left} de ${target}`,
+    round_deleted: 'Jugada borrada',
+    game_deleted: 'Juego borrado',
+    delete_round: 'Borrar jugada',
+    settings_midgame: 'Hay un juego en curso. Los valores de bonos nuevos aplican a las próximas jugadas; las ya anotadas no cambian. Cambiar la meta sí afecta el juego en curso.',
   },
   en: {
     new: 'New',
@@ -434,6 +440,12 @@ const STRINGS = {
     next_game: 'Save and next game',
     new_series: 'Save and new series',
     reopen_game: 'Reopen game',
+    add_round: 'Add round',
+    to_go: (left, target) => `${left} to go of ${target}`,
+    round_deleted: 'Round deleted',
+    game_deleted: 'Game deleted',
+    delete_round: 'Delete round',
+    settings_midgame: 'A game is in progress. New bonus values apply to the next rounds; rounds already entered stay as they are. Changing the target does affect the current game.',
   },
 };
 
@@ -473,6 +485,8 @@ const C = {
   green: '#16a34a',
   amber: '#d97706',
   amberLight: '#fef3c7',
+  amberDark: '#b45309',
+  greenDark: '#15803d',
   gold: '#fbbf24',
 };
 
@@ -488,7 +502,6 @@ export default function DominoScorekeeper() {
   const [pendingPasoB, setPendingPasoB] = useState(0);
   const [pendingTenA, setPendingTenA] = useState(0);
   const [pendingTenB, setPendingTenB] = useState(0);
-  const [pickingBonusType, setPickingBonusType] = useState(null); // 'paso' | 'ten' | null
   const [editingField, setEditingField] = useState(null);
   const [editingRound, setEditingRound] = useState(null); // index of round
   const [view, setView] = useState('game');
@@ -601,6 +614,7 @@ export default function DominoScorekeeper() {
 
   const snapshot = () => ({
     state,
+    history,
     scoreA,
     scoreB,
     pending: { pendingPasoA, pendingPasoB, pendingTenA, pendingTenB },
@@ -612,6 +626,7 @@ export default function DominoScorekeeper() {
     if (!undo) return;
     const { prev } = undo;
     setState(prev.state);
+    setHistory(prev.history);
     setScoreA(prev.scoreA);
     setScoreB(prev.scoreB);
     setPendingPasoA(prev.pending.pendingPasoA);
@@ -645,6 +660,8 @@ export default function DominoScorekeeper() {
       bonusCountB: pendingPasoB,
       tenCountA: pendingTenA,
       tenCountB: pendingTenB,
+      pasoValue: state.pasoValue,
+      tenValue: state.bonus10Value,
     };
     offerUndo(`${t.round_added}: P${state.rounds.length + 1}`);
     setState((s) => ({ ...s, rounds: [...s.rounds, round] }));
@@ -667,7 +684,6 @@ export default function DominoScorekeeper() {
     setScoreA('');
     setScoreB('');
     clearAllPending();
-    setPickingBonusType(null);
   };
 
   const reopenGame = () => {
@@ -675,15 +691,11 @@ export default function DominoScorekeeper() {
     setState((s) => ({ ...s, forcedWinner: null }));
   };
 
-  // Bonus button always opens the team picker
-  const handleBonusTap = (type) => setPickingBonusType(type);
-
-  // Picking a team always stages the bonus on the NEXT round being assembled.
-  // It folds into a real round when AÑADIR fires; never modifies past rounds.
-  const pickBonusTeam = (team) => {
-    const type = pickingBonusType;
-    setPickingBonusType(null);
-    if (!type) return;
+  // Each team has its own bonus buttons, so one tap stages the bonus on the
+  // NEXT round being assembled. It folds into a real round when AÑADIR fires;
+  // never modifies past rounds.
+  const addBonus = (type, team) => {
+    if (!type || (team !== 'a' && team !== 'b')) return;
 
     const isTeamA = team === 'a';
     const teamCurrentTotal = isTeamA ? totalA : totalB;
@@ -857,7 +869,7 @@ export default function DominoScorekeeper() {
   };
 
   const deleteHistoryGame = (id) => {
-    if (!window.confirm(t.delete_q)) return;
+    offerUndo(t.game_deleted);
     setHistory((h) => h.filter((g) => g.id !== id));
   };
 
@@ -1056,9 +1068,7 @@ export default function DominoScorekeeper() {
             scoreB={scoreB} setScoreB={setScoreB}
             pendingPasoA={pendingPasoA} pendingPasoB={pendingPasoB}
             pendingTenA={pendingTenA} pendingTenB={pendingTenB}
-            pickingBonusType={pickingBonusType} setPickingBonusType={setPickingBonusType}
-            handleBonusTap={handleBonusTap}
-            pickBonusTeam={pickBonusTeam}
+            addBonus={addBonus}
             clearPendingBonusForTeam={clearPendingBonusForTeam}
             clearAllPending={clearAllPending}
             noCabenToast={noCabenToast}
@@ -1143,7 +1153,11 @@ export default function DominoScorekeeper() {
           state={state}
           round={state.rounds[editingRound]}
           onSave={(patch) => { updateRound(editingRound, patch); setEditingRound(null); }}
-          onDelete={() => { if (window.confirm(t.delete_round_q)) { deleteRound(editingRound); setEditingRound(null); } }}
+          onDelete={() => {
+            offerUndo(`${t.round_deleted}: P${editingRound + 1}`);
+            deleteRound(editingRound);
+            setEditingRound(null);
+          }}
           onClose={() => setEditingRound(null)}
         />
       )}
@@ -1244,8 +1258,7 @@ function IconBtn({ children, onClick, disabled }) {
 function GameView(p) {
   const { t, state, totalA, totalB, winner, scoreA, setScoreA, scoreB, setScoreB,
     pendingPasoA, pendingPasoB, pendingTenA, pendingTenB,
-    pickingBonusType, setPickingBonusType,
-    handleBonusTap, pickBonusTeam,
+    addBonus,
     clearPendingBonusForTeam, clearAllPending,
     noCabenToast, setNoCabenToast,
     editingField, setEditingField, updateTeam, addRound, setEditingRound, roundsScrollRef,
@@ -1341,75 +1354,66 @@ function GameView(p) {
         </div>
       )}
 
-      <div className="gap-1.5 mb-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr' }}>
-        <button
-          onClick={() => handleBonusTap('paso')}
-          className="font-bold rounded-lg active:scale-95 transition flex flex-col items-center justify-center"
-          style={{
-            background: 'white',
-            color: C.amber,
-            border: `2px solid ${C.amber}`,
-            fontFamily: '"Bebas Neue", sans-serif',
-            letterSpacing: '0.03em',
-            minHeight: '64px',
-            padding: '6px',
-          }}
-        >
-          <span style={{ fontSize: '14px', lineHeight: 1 }}>{t.bonus_pc}</span>
-          <span style={{ fontSize: '11px', lineHeight: 1, marginTop: '3px', opacity: 0.85 }}>+{state.pasoValue}</span>
-        </button>
-        <button
-          onClick={() => handleBonusTap('ten')}
-          className="font-bold rounded-lg active:scale-95 transition flex items-center justify-center"
-          style={{
-            background: 'white',
-            color: C.green,
-            border: `2px solid ${C.green}`,
-            fontFamily: '"Bebas Neue", sans-serif',
-            letterSpacing: '0.03em',
-            minHeight: '64px',
-            padding: '6px',
-            fontSize: '20px',
-          }}
-        >
-          +{state.bonus10Value}
-        </button>
-        <button
-          onClick={addRound}
-          disabled={!scoreA && !scoreB && (pendingPasoA + pendingPasoB + pendingTenA + pendingTenB) === 0}
-          className="font-bold rounded-lg flex items-center justify-center active:scale-95 transition disabled:opacity-40"
-          style={{
-            background: C.blue,
-            color: 'white',
-            fontFamily: '"Bebas Neue", sans-serif',
-            letterSpacing: '0.05em',
-            minHeight: '64px',
-            padding: '6px',
-          }}
-        >
-          <Plus size={36} strokeWidth={3} />
-        </button>
+      {/* One tap per bonus: each team has its own Corrido and +10 buttons */}
+      <div className="grid grid-cols-2 gap-2 mb-2">
+        {[
+          { side: 'a', team: state.teamA, accent: C.red },
+          { side: 'b', team: state.teamB, accent: C.blue },
+        ].map(({ side, team }) => (
+          <div key={side} className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={() => addBonus('paso', side)}
+              className="font-bold rounded-lg active:scale-95 transition flex flex-col items-center justify-center"
+              style={{
+                background: 'white',
+                color: C.amberDark,
+                border: `2px solid ${C.amber}`,
+                fontFamily: '"Bebas Neue", sans-serif',
+                letterSpacing: '0.03em',
+                minHeight: '52px',
+                padding: '4px',
+              }}
+            >
+              <span style={{ fontSize: '14px', lineHeight: 1 }}>{t.bonus_pc} +{state.pasoValue}</span>
+              <span className="sr-only"> {team.name}</span>
+            </button>
+            <button
+              onClick={() => addBonus('ten', side)}
+              className="font-bold rounded-lg active:scale-95 transition flex items-center justify-center"
+              style={{
+                background: 'white',
+                color: C.greenDark,
+                border: `2px solid ${C.green}`,
+                fontFamily: '"Bebas Neue", sans-serif',
+                letterSpacing: '0.03em',
+                minHeight: '52px',
+                padding: '4px',
+                fontSize: '18px',
+              }}
+            >
+              +{state.bonus10Value}
+              <span className="sr-only"> {team.name}</span>
+            </button>
+          </div>
+        ))}
       </div>
 
-      {/* Bonus team picker — same UX whether 1st or Nth bonus tap */}
-      {pickingBonusType && (
-        <div className="mb-2 p-2 rounded-lg" style={{ background: pickingBonusType === 'paso' ? C.amberLight : '#dcfce7', border: `1px solid ${pickingBonusType === 'paso' ? C.amber : C.green}` }}>
-          <div className="text-center mb-1.5 text-xs font-bold" style={{ color: C.text }}>
-            {pickingBonusType === 'paso' ? `${t.paso_corrido} +${state.pasoValue}` : `+${state.bonus10Value}`} — {t.for_whom}
-          </div>
-          <div className="grid grid-cols-2 gap-1.5 mb-1.5">
-            <button onClick={() => pickBonusTeam('a')} className="py-2 rounded font-bold text-sm active:scale-95 transition" style={{ background: C.red, color: 'white' }}>
-              {state.teamA.name}
-            </button>
-            <button onClick={() => pickBonusTeam('b')} className="py-2 rounded font-bold text-sm active:scale-95 transition" style={{ background: C.blue, color: 'white' }}>
-              {state.teamB.name}
-            </button>
-          </div>
-          <button onClick={() => setPickingBonusType(null)} className="w-full py-1 rounded text-xs active:scale-95 transition" style={{ background: 'white', color: C.text, border: `1px solid ${C.border}` }}>
-            {t.cancel}
-          </button>
-        </div>
-      )}
+      <button
+        onClick={addRound}
+        aria-label={t.add_round}
+        disabled={!scoreA && !scoreB && (pendingPasoA + pendingPasoB + pendingTenA + pendingTenB) === 0}
+        className="w-full mb-2 font-bold rounded-lg flex items-center justify-center gap-2 active:scale-95 transition disabled:opacity-40"
+        style={{
+          background: C.blue,
+          color: 'white',
+          fontFamily: '"Bebas Neue", sans-serif',
+          letterSpacing: '0.05em',
+          minHeight: '56px',
+          fontSize: '20px',
+        }}
+      >
+        <Plus size={28} strokeWidth={3} /> {t.add}
+      </button>
 
       {state.rounds.length > 0 && (
         <button
@@ -1481,12 +1485,12 @@ function GameView(p) {
                   <div className="text-xs font-semibold" style={{ color: C.amber }}>
                     P{state.rounds.length + 1}
                   </div>
-                  <div className="text-lg font-bold" style={{ color: C.textLight, fontFamily: '"Bebas Neue", sans-serif' }}>?</div>
+                  <div className="text-lg font-bold" style={{ color: scoreA ? C.red : C.textLight, fontFamily: '"Bebas Neue", sans-serif' }}>{scoreA || '?'}</div>
                   <BonusSlot
                     value={pendingPasoA * state.pasoValue + pendingTenA * state.bonus10Value}
                     count={pendingPasoA}
                   />
-                  <div className="text-lg font-bold" style={{ color: C.textLight, fontFamily: '"Bebas Neue", sans-serif' }}>?</div>
+                  <div className="text-lg font-bold" style={{ color: scoreB ? C.blue : C.textLight, fontFamily: '"Bebas Neue", sans-serif' }}>{scoreB || '?'}</div>
                   <BonusSlot
                     value={pendingPasoB * state.pasoValue + pendingTenB * state.bonus10Value}
                     count={pendingPasoB}
@@ -1510,11 +1514,17 @@ function GameView(p) {
           style={{ display: 'grid', gridTemplateColumns: GRID_5, alignItems: 'center', background: '#e2e8f0', color: C.text, borderTop: `2px solid ${C.blueDark}` }}
         >
           <div className="text-[10px] font-bold tracking-wider" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blueDark }}>{t.total}</div>
-          <div className="col-span-2 text-2xl font-bold tabular-nums flex items-center justify-center gap-1" style={{ fontFamily: '"Bebas Neue", sans-serif', color: totalA > 0 ? (totalA > totalB ? C.gold : C.red) : C.textLight }}>
-            {totalA === 0 && totalB > 0 ? <span style={{ fontSize: '22px', lineHeight: 1 }}>👞</span> : totalA}
+          <div className="col-span-2 flex flex-col items-center justify-center">
+            <div className="text-2xl font-bold tabular-nums flex items-center justify-center gap-1" style={{ fontFamily: '"Bebas Neue", sans-serif', color: totalA > 0 ? (totalA > totalB ? C.gold : C.red) : C.textLight }}>
+              {totalA === 0 && totalB > 0 ? <span style={{ fontSize: '22px', lineHeight: 1 }}>👞</span> : totalA}
+            </div>
+            <ToGo t={t} total={totalA} target={state.target} done={!!winner} />
           </div>
-          <div className="col-span-2 text-2xl font-bold tabular-nums flex items-center justify-center gap-1" style={{ fontFamily: '"Bebas Neue", sans-serif', color: totalB > 0 ? (totalB > totalA ? C.gold : C.blue) : C.textLight }}>
-            {totalB === 0 && totalA > 0 ? <span style={{ fontSize: '22px', lineHeight: 1 }}>👞</span> : totalB}
+          <div className="col-span-2 flex flex-col items-center justify-center">
+            <div className="text-2xl font-bold tabular-nums flex items-center justify-center gap-1" style={{ fontFamily: '"Bebas Neue", sans-serif', color: totalB > 0 ? (totalB > totalA ? C.gold : C.blue) : C.textLight }}>
+              {totalB === 0 && totalA > 0 ? <span style={{ fontSize: '22px', lineHeight: 1 }}>👞</span> : totalB}
+            </div>
+            <ToGo t={t} total={totalB} target={state.target} done={!!winner} />
           </div>
           <div></div>
         </div>
@@ -1575,9 +1585,19 @@ function GameView(p) {
   );
 }
 
+function useEscape(onClose) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+}
+
 function ContributorsModal({ t, onClose }) {
+  useEscape(onClose);
   return (
     <div
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
       style={{
         background: 'rgba(0,0,0,0.5)',
@@ -1586,6 +1606,9 @@ function ContributorsModal({ t, onClose }) {
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.contributors}
         className="w-full max-w-sm rounded-t-xl sm:rounded-xl flex flex-col"
         style={{ background: 'white', maxHeight: '80vh' }}
       >
@@ -1640,6 +1663,16 @@ function ContributorsModal({ t, onClose }) {
   );
 }
 
+function ToGo({ t, total, target, done }) {
+  if (done) return null;
+  const left = Math.max(0, target - total);
+  return (
+    <div className="tabular-nums" style={{ fontSize: '11px', color: C.textLight, fontWeight: 600, lineHeight: 1.2 }}>
+      {t.to_go(left, target)}
+    </div>
+  );
+}
+
 function ScoreSlot({ value, color }) {
   return (
     <div className="text-lg font-bold tabular-nums" style={{ color: value > 0 ? color : C.textLight, fontFamily: '"Bebas Neue", sans-serif', opacity: value > 0 ? 1 : 0.4 }}>
@@ -1668,8 +1701,8 @@ function TeamRow({ t, state, setsA, setsB, history, editingField, setEditingFiel
   const setsToWin = Math.ceil(state.bestOf / 2);
   const inSeries = state.bestOf > 1;
   const todaySince = startOfTodayMs();
-  const today = headToHeadFromHistory(history, state.teamA.name, state.teamB.name, todaySince);
-  const lifetime = headToHeadFromHistory(history, state.teamA.name, state.teamB.name, null);
+  const today = headToHeadFromHistory(history, state.teamA, state.teamB, todaySince);
+  const lifetime = headToHeadFromHistory(history, state.teamA, state.teamB, null);
 
   const Score = ({ label, a, b, suffix, primary }) => (
     <div className="flex flex-col items-center" style={{ marginTop: primary ? 0 : '2px' }}>
@@ -1815,10 +1848,15 @@ function ScoreBox({ value, onChange, onEnter, accent, label, invalid }) {
 function NewGameModal({ t, state, roundCount, onSaveAndNew, onDiscardAndNew, onCancel }) {
   const [selectedMode, setSelectedMode] = useState(state.bestOf || 1);
   const apply = (action) => action(selectedMode);
+  useEscape(onCancel);
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.5)', paddingTop: 'env(safe-area-inset-top, 0)' }}>
-      <div className="w-full max-w-sm rounded-xl p-4 max-h-[85vh] overflow-y-auto" style={{ background: 'white' }}>
-        <h3 className="text-lg font-bold mb-1 text-center" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blue, letterSpacing: '0.05em' }}>
+    <div
+      onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.5)', paddingTop: 'env(safe-area-inset-top, 0)' }}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby="new-game-title" className="w-full max-w-sm rounded-xl p-4 max-h-[85vh] overflow-y-auto" style={{ background: 'white' }}>
+        <h3 id="new-game-title" className="text-lg font-bold mb-1 text-center" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blue, letterSpacing: '0.05em' }}>
           {t.confirm_new_title}
         </h3>
         {roundCount > 0 && (
@@ -1898,11 +1936,7 @@ function NewGameModal({ t, state, roundCount, onSaveAndNew, onDiscardAndNew, onC
 
 // =================== END ROUND MODAL ===================
 function EndRoundModal({ t, state, onPick, onCancel }) {
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onCancel(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
+  useEscape(onCancel);
   const { totalA, totalB } = roundTotals(state.rounds);
   return (
     <div
@@ -1952,6 +1986,10 @@ function EditRoundModal({ t, state, round, onSave, onDelete, onClose }) {
   const [tenCountA, setTenCountA] = useState(round.tenCountA || 0);
   const [tenCountB, setTenCountB] = useState(round.tenCountB || 0);
 
+  // Use the bonus values in force when this round was added, not today's settings.
+  const pasoValue = round.pasoValue ?? state.pasoValue;
+  const tenValue = round.tenValue ?? state.bonus10Value;
+
   const save = () => {
     const aNum = parseInt(a) || 0;
     const bNum = parseInt(b) || 0;
@@ -1962,19 +2000,27 @@ function EditRoundModal({ t, state, round, onSave, onDelete, onClose }) {
       bonusCountB: Math.max(0, countB),
       tenCountA: Math.max(0, tenCountA),
       tenCountB: Math.max(0, tenCountB),
-      bonusA: bonusTotal({ pasoCount: countA, tenCount: tenCountA, pasoValue: state.pasoValue, bonus10Value: state.bonus10Value }),
-      bonusB: bonusTotal({ pasoCount: countB, tenCount: tenCountB, pasoValue: state.pasoValue, bonus10Value: state.bonus10Value }),
+      bonusA: bonusTotal({ pasoCount: countA, tenCount: tenCountA, pasoValue, bonus10Value: tenValue }),
+      bonusB: bonusTotal({ pasoCount: countB, tenCount: tenCountB, pasoValue, bonus10Value: tenValue }),
+      pasoValue,
+      tenValue,
     });
   };
 
+  useEscape(onClose);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.5)', paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-      <div className="w-full max-w-md rounded-xl p-4 max-h-[85vh] overflow-y-auto" style={{ background: 'white' }}>
+    <div
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.5)', paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+    >
+      <div role="dialog" aria-modal="true" aria-labelledby="edit-round-title" className="w-full max-w-md rounded-xl p-4 max-h-[85vh] overflow-y-auto" style={{ background: 'white' }}>
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-bold" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blue, letterSpacing: '0.08em' }}>
+          <h3 id="edit-round-title" className="text-lg font-bold" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blue, letterSpacing: '0.08em' }}>
             {t.edit_round}
           </h3>
-          <button onClick={onClose} className="p-1"><X size={18} /></button>
+          <button onClick={onClose} aria-label={t.close} className="flex items-center justify-center rounded-full active:scale-90" style={{ width: '44px', height: '44px', marginRight: '-10px' }}><X size={20} /></button>
         </div>
 
         <div className="grid grid-cols-2 gap-3 mb-3">
@@ -1984,8 +2030,8 @@ function EditRoundModal({ t, state, round, onSave, onDelete, onClose }) {
             score={a} setScore={setA}
             count={countA} setCount={setCountA}
             tenCount={tenCountA} setTenCount={setTenCountA}
-            pasoValue={state.pasoValue}
-            tenValue={state.bonus10Value}
+            pasoValue={pasoValue}
+            tenValue={tenValue}
             t={t}
           />
           <EditTeamPanel
@@ -1994,8 +2040,8 @@ function EditRoundModal({ t, state, round, onSave, onDelete, onClose }) {
             score={b} setScore={setB}
             count={countB} setCount={setCountB}
             tenCount={tenCountB} setTenCount={setTenCountB}
-            pasoValue={state.pasoValue}
-            tenValue={state.bonus10Value}
+            pasoValue={pasoValue}
+            tenValue={tenValue}
             t={t}
           />
         </div>
@@ -2004,7 +2050,7 @@ function EditRoundModal({ t, state, round, onSave, onDelete, onClose }) {
           <button onClick={save} className="py-2.5 rounded-lg font-bold active:scale-95 transition flex items-center justify-center gap-1" style={{ background: C.blue, color: 'white', fontFamily: '"Bebas Neue", sans-serif', letterSpacing: '0.08em' }}>
             <Check size={16} /> {t.save}
           </button>
-          <button onClick={onDelete} className="px-3 rounded-lg active:scale-95 transition" style={{ background: 'white', color: C.red, border: `2px solid ${C.red}` }}>
+          <button onClick={onDelete} aria-label={t.delete_round} className="px-3 rounded-lg active:scale-95 transition" style={{ background: 'white', color: C.red, border: `2px solid ${C.red}`, minWidth: '48px', minHeight: '44px' }}>
             <Trash2 size={16} />
           </button>
         </div>
@@ -2064,6 +2110,12 @@ function SettingsView({ t, state, update, onClose }) {
           <LangBtn active={state.lang === 'en'} onClick={() => update({ lang: 'en' })} label="English" />
         </div>
       </Section>
+
+      {state.rounds.length > 0 && (
+        <div className="mb-3 px-3 py-2 rounded-lg text-xs" style={{ background: C.amberLight, border: `1px solid ${C.amber}`, color: C.text, lineHeight: 1.4 }}>
+          {t.settings_midgame}
+        </div>
+      )}
 
       <Section title={t.win_at}>
         <input
@@ -2455,8 +2507,11 @@ function ExportModal({ t, state, history, onClose }) {
     }
   };
 
+  useEscape(onClose);
+
   return (
     <div
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
       style={{
         background: 'rgba(0,0,0,0.5)',
@@ -2465,6 +2520,9 @@ function ExportModal({ t, state, history, onClose }) {
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.export_games}
         className="w-full max-w-md rounded-t-xl sm:rounded-xl flex flex-col"
         style={{ background: 'white', maxHeight: '85vh' }}
       >

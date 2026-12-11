@@ -34,6 +34,10 @@ export function migrateRound(r = {}) {
     tenCountB: hasTenCountB ? Math.max(0, Number(r.tenCountB) || 0) : 0,
     legacyBonusA: !hasPasoCountA && !hasTenCountA && bonusA > 0 ? bonusA : r.legacyBonusA,
     legacyBonusB: !hasPasoCountB && !hasTenCountB && bonusB > 0 ? bonusB : r.legacyBonusB,
+    // Bonus values in force when the round was added (since v0.0.27), so a
+    // later change in Ajustes doesn't rewrite old rounds when they're edited.
+    ...(r.pasoValue != null ? { pasoValue: Number(r.pasoValue) } : {}),
+    ...(r.tenValue != null ? { tenValue: Number(r.tenValue) } : {}),
   };
 }
 
@@ -106,29 +110,39 @@ export function isDuplicateSave(history = [], fingerprint) {
   return !!fingerprint && history[0]?.fingerprint === fingerprint;
 }
 
-// Count wins between two team-name pairings across history.
+// Count wins between the two current teams across history.
+// teamA / teamB can be team objects ({ id, name }) or plain names. A saved game
+// matches a team by its id (so renaming a team keeps its record) or by its name
+// (so games saved before ids existed, or after a mode change, still count).
 // Optional sinceTimestamp filters to entries newer than that ms epoch.
-// Returns { winsA, winsB, total } where winsA = nameA's wins.
-export function headToHeadFromHistory(history, nameA, nameB, sinceTimestamp = null) {
+// Returns { winsA, winsB, total } where winsA = teamA's wins.
+export function headToHeadFromHistory(history, teamA, teamB, sinceTimestamp = null) {
   let winsA = 0;
   let winsB = 0;
   let total = 0;
-  if (!Array.isArray(history) || !nameA || !nameB) {
+  const norm = (t) => (typeof t === 'string' ? { name: t } : (t || {}));
+  const A = norm(teamA);
+  const B = norm(teamB);
+  if (!Array.isArray(history) || !A.name || !B.name) {
     return { winsA, winsB, total };
   }
+  const same = (saved, current) => !!saved && (
+    (saved.id && current.id && saved.id === current.id) || saved.name === current.name
+  );
   for (const g of history) {
     if (!g || !g.teamA || !g.teamB) continue;
     if (sinceTimestamp != null) {
       const t = new Date(g.date).getTime();
       if (Number.isNaN(t) || t < sinceTimestamp) continue;
     }
-    const a = g.teamA.name;
-    const b = g.teamB.name;
-    const matches = (a === nameA && b === nameB) || (a === nameB && b === nameA);
-    if (!matches) continue;
+    let savedForA = null;
+    let savedForB = null;
+    if (same(g.teamA, A) && same(g.teamB, B)) { savedForA = g.teamA; savedForB = g.teamB; }
+    else if (same(g.teamA, B) && same(g.teamB, A)) { savedForA = g.teamB; savedForB = g.teamA; }
+    else continue;
     total += 1;
-    if (g.winner === nameA) winsA += 1;
-    else if (g.winner === nameB) winsB += 1;
+    if (g.winner && g.winner === savedForA.name) winsA += 1;
+    else if (g.winner && g.winner === savedForB.name) winsB += 1;
   }
   return { winsA, winsB, total };
 }

@@ -27,14 +27,13 @@ async function tapAdd(page) {
   await addBtn.click();
 }
 
+// Each team has its own bonus buttons (one tap, no team picker since v0.0.27).
 async function tapCorridoFor(page, teamSide) {
-  await page.getByRole('button', { name: /^CORRIDO/ }).first().click();
-  await page.getByRole('button', { name: teamSide === 'a' ? /^Nosotros$/ : /^Ellos$/ }).nth(1).click();
+  await page.getByRole('button', { name: teamSide === 'a' ? /^CORRIDO.*Nosotros$/ : /^CORRIDO.*Ellos$/ }).click();
 }
 
 async function tapPlus10For(page, teamSide) {
-  await page.getByRole('button', { name: /^\+10$/ }).first().click();
-  await page.getByRole('button', { name: teamSide === 'a' ? /^Nosotros$/ : /^Ellos$/ }).nth(1).click();
+  await page.getByRole('button', { name: teamSide === 'a' ? /^\+10\s*Nosotros$/ : /^\+10\s*Ellos$/ }).click();
 }
 
 // ============================================================
@@ -148,9 +147,12 @@ test.describe('Score entry', () => {
 // ============================================================
 
 test.describe('Bonus: Corrido and +10', () => {
-  test('CORRIDO button opens team picker', async ({ page }) => {
-    await page.getByRole('button', { name: /^CORRIDO/ }).first().click();
-    await expect(page.getByText(/Para qui[eé]n/i)).toBeVisible();
+  test('each team has its own one-tap CORRIDO button', async ({ page }) => {
+    await expect(page.getByRole('button', { name: /^CORRIDO.*Nosotros$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^CORRIDO.*Ellos$/ })).toBeVisible();
+    await tapCorridoFor(page, 'b');
+    await expect(page.getByText(/Para qui[eé]n/i)).toHaveCount(0);
+    await expect(page.getByText('?').first()).toBeVisible();
   });
 
   test('staging Corrido shows pending row at bottom of table', async ({ page }) => {
@@ -339,7 +341,7 @@ test.describe('Settings', () => {
     await pasoInput.fill('30');
     await page.getByRole('button', { name: /Volver|Atrás/i }).first().click();
     // CORRIDO button should now show +30
-    await expect(page.getByRole('button', { name: /CORRIDO.*\+30/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^CORRIDO \+30 Nosotros$/ })).toBeVisible();
   });
 
   test('change +10 bonus value', async ({ page }) => {
@@ -348,7 +350,7 @@ test.describe('Settings', () => {
     await tenInput.fill('15');
     await page.getByRole('button', { name: /Volver|Atrás/i }).first().click();
     // The +10 button should show +15 now
-    await expect(page.getByRole('button', { name: /^\+15$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^\+15\s*Nosotros$/ })).toBeVisible();
   });
 
   test('language toggle EN ↔ ES', async ({ page }) => {
@@ -744,5 +746,80 @@ test.describe('Scoring fixes', () => {
     await page.getByRole('dialog').getByRole('button', { name: /Cancelar/ }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(/GANARON/)).toHaveCount(0);
+  });
+});
+
+// ============================================================
+// 16. WORKFLOW FIXES (v0.0.27)
+// ============================================================
+
+test.describe('Workflow fixes', () => {
+  test('totals show how many points are left to the target', async ({ page }) => {
+    await enterScore(page, 'a', 50);
+    await tapAdd(page);
+    await expect(page.getByText('faltan 150 de 200')).toBeVisible();
+    await expect(page.getByText('faltan 200 de 200')).toBeVisible();
+  });
+
+  test('staged bonus row shows the typed points', async ({ page }) => {
+    await tapCorridoFor(page, 'a');
+    await enterScore(page, 'a', 35);
+    await expect(page.getByText('35').first()).toBeVisible();
+  });
+
+  test('Escape closes the round editor', async ({ page }) => {
+    await enterScore(page, 'a', 50);
+    await tapAdd(page);
+    await page.locator('button').filter({ hasText: 'P1' }).first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('deleting a round can be undone', async ({ page }) => {
+    await enterScore(page, 'a', 50);
+    await tapAdd(page);
+    await page.locator('button').filter({ hasText: 'P1' }).first().click();
+    await page.getByRole('button', { name: /Borrar jugada/ }).click();
+    await expect(page.getByText('P1', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: /^Deshacer$/ }).click();
+    await expect(page.getByText('P1').first()).toBeVisible();
+  });
+
+  test('deleting a saved game can be undone', async ({ page }) => {
+    await enterScore(page, 'a', 60);
+    await tapAdd(page);
+    await page.getByRole('button', { name: /^Guardar$/ }).click();
+    await page.getByRole('button', { name: /Ver Anteriores/ }).click();
+    await page.locator('svg.lucide-trash2').first().click();
+    await expect(page.getByText(/No hay juegos guardados/)).toBeVisible();
+    await page.getByRole('button', { name: /^Deshacer$/ }).click();
+    await expect(page.getByText(/No hay juegos guardados/)).toHaveCount(0);
+  });
+
+  test('renaming a team keeps its head-to-head record', async ({ page }) => {
+    await enterScore(page, 'a', 200);
+    await tapAdd(page);
+    await page.getByRole('button', { name: /Guardar y siguiente juego/ }).click();
+    await expect(page.getByText(/HIST[ÓO]RICO/)).toBeVisible();
+    await page.getByText('Nosotros').first().click();
+    const input = page.getByRole('textbox').first();
+    await input.fill('Los Tigres');
+    await input.press('Enter');
+    await expect(page.getByText(/HIST[ÓO]RICO/)).toBeVisible();
+  });
+
+  test('editing an old round keeps the bonus value it was entered with', async ({ page }) => {
+    await tapCorridoFor(page, 'a');
+    await enterScore(page, 'a', 20);
+    await tapAdd(page);
+    // Change Paso Corrido from 25 to 30 in Ajustes
+    await page.locator('svg.lucide-settings').first().click();
+    await page.locator('input[inputmode="numeric"]').nth(1).fill('30');
+    await page.getByRole('button', { name: /Volver|Atrás/i }).first().click();
+    // Open and save the old round without changes; total stays 20 + 25
+    await page.locator('button').filter({ hasText: 'P1' }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Guardar$/ }).click();
+    await expect(page.getByText('faltan 155 de 200')).toBeVisible();
   });
 });
