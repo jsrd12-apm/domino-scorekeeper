@@ -22,7 +22,7 @@ import {
 } from './scoring.js';
 
 // ==== Edit these defaults before deploying ====
-const APP_VERSION = '0.0.27';
+const APP_VERSION = '0.0.28';
 const BUILD_DATE = (process.env.BUILD_DATE || '');
 const BUILT_CACHE_VERSION = (process.env.CACHE_VERSION || '');
 
@@ -240,6 +240,15 @@ const STRINGS = {
     round_deleted: 'Jugada borrada',
     game_deleted: 'Juego borrado',
     delete_round: 'Borrar jugada',
+    delete_game: 'Borrar juego',
+    settings_label: 'Ajustes',
+    col_pts: 'Pts',
+    col_bonus: 'Bono',
+    rounds_count: (n) => `${n} ${n === 1 ? 'jugada' : 'jugadas'}`,
+    game_done_title: (name) => `Juego terminado · ${name} ganó`,
+    series_score_line: (a, b) => `Serie ${a}-${b}`,
+    less: 'menos',
+    more: 'más',
     settings_midgame: 'Hay un juego en curso. Los valores de bonos nuevos aplican a las próximas jugadas; las ya anotadas no cambian. Cambiar la meta sí afecta el juego en curso.',
   },
   en: {
@@ -445,6 +454,15 @@ const STRINGS = {
     round_deleted: 'Round deleted',
     game_deleted: 'Game deleted',
     delete_round: 'Delete round',
+    delete_game: 'Delete game',
+    settings_label: 'Settings',
+    col_pts: 'Pts',
+    col_bonus: 'Bonus',
+    rounds_count: (n) => `${n} ${n === 1 ? 'round' : 'rounds'}`,
+    game_done_title: (name) => `Game over · ${name} won`,
+    series_score_line: (a, b) => `Series ${a}-${b}`,
+    less: 'less',
+    more: 'more',
     settings_midgame: 'A game is in progress. New bonus values apply to the next rounds; rounds already entered stay as they are. Changing the target does affect the current game.',
   },
 };
@@ -954,15 +972,10 @@ export default function DominoScorekeeper() {
 
   return (
     <div className="min-h-screen" style={{ background: C.bg, fontFamily: '"Inter", system-ui, sans-serif', color: C.text }}>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Bebas+Neue&display=swap"
-        rel="stylesheet"
-      />
-
       <InstallBanner t={t} />
 
       <header className="app-header px-3 pb-3" style={{ background: C.blue }}>
-        <div className="flex items-center justify-between max-w-md mx-auto">
+        <div className="flex items-center justify-between app-col">
           <button
             onClick={() => setView('game')}
             className="flex flex-col text-left active:opacity-70 transition"
@@ -980,26 +993,26 @@ export default function DominoScorekeeper() {
               <div className="w-1 h-1 rounded-full" style={{ background: 'white' }} />
               <div className="w-1 h-1 rounded-full" style={{ background: C.red }} />
             </div>
-            <div className="text-[10px] mt-0.5 tracking-wider" style={{ color: C.blueLight, fontWeight: 600, letterSpacing: '0.08em' }}>
+            <div className="text-[11px] mt-0.5 tracking-wider" style={{ color: C.blueLight, fontWeight: 600, letterSpacing: '0.08em' }}>
               v{APP_VERSION}{BUILD_DATE ? ` · ${BUILD_DATE}` : ''}
             </div>
           </button>
           <div className="flex gap-1.5">
-            <IconBtn onClick={shareGame} disabled={state.rounds.length === 0}>
+            <IconBtn onClick={shareGame} disabled={state.rounds.length === 0} label={t.share}>
               <Share2 size={22} />
             </IconBtn>
-            <IconBtn onClick={() => setView(view === 'about' ? 'game' : 'about')}>
+            <IconBtn onClick={() => setView(view === 'about' ? 'game' : 'about')} label={t.about}>
               <Info size={22} />
             </IconBtn>
-            <IconBtn onClick={() => setView(view === 'settings' ? 'game' : 'settings')}>
+            <IconBtn onClick={() => setView(view === 'settings' ? 'game' : 'settings')} label={t.settings_label}>
               <Settings size={22} />
             </IconBtn>
             <button
               onClick={newGame}
-              className="px-3 py-1.5 rounded-md font-bold text-xs flex items-center gap-1 active:scale-95 transition"
-              style={{ background: C.red, color: 'white' }}
+              className="px-3 rounded-md font-bold text-xs flex items-center gap-1 active:scale-95 transition"
+              style={{ background: C.red, color: 'white', minHeight: '44px' }}
             >
-              <RotateCcw size={12} /> {t.new}
+              <RotateCcw size={14} /> {t.new}
             </button>
           </div>
         </div>
@@ -1007,7 +1020,7 @@ export default function DominoScorekeeper() {
       </header>
 
       {view === 'game' && (
-        <div className="max-w-md mx-auto px-3 pt-3 mt-1">
+        <div className="app-col px-3 pt-3 mt-1">
           <TeamRow
             t={t}
             state={state}
@@ -1022,7 +1035,7 @@ export default function DominoScorekeeper() {
       )}
 
       {view === 'game' && (
-        <div className="max-w-md mx-auto px-3 pt-2 grid grid-cols-2 gap-2">
+        <div className="app-col px-3 pt-2 grid grid-cols-2 gap-2">
           <button
             onClick={saveCurrentGame}
             className="flex items-center justify-center gap-2 py-3 rounded-lg font-bold active:scale-95 transition"
@@ -1056,7 +1069,7 @@ export default function DominoScorekeeper() {
         </div>
       )}
 
-      <div className="max-w-md mx-auto px-3 py-2">
+      <div className={`${view === 'game' ? 'app-col' : 'max-w-md mx-auto'} px-3 py-2`}>
         {view === 'game' && (
           <GameView
             t={t}
@@ -1132,6 +1145,7 @@ export default function DominoScorekeeper() {
           t={t}
           state={state}
           roundCount={state.rounds.length}
+          winner={winner}
           onSaveAndNew={handleSaveAndNew}
           onDiscardAndNew={handleDiscardAndNew}
           onCancel={() => setConfirmingNew(false)}
@@ -1241,13 +1255,15 @@ function InstallBanner({ t }) {
   );
 }
 
-function IconBtn({ children, onClick, disabled }) {
+function IconBtn({ children, onClick, disabled, label }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className="p-2 rounded-md active:scale-95 transition disabled:opacity-40"
-      style={{ background: C.blueDark, color: 'white' }}
+      aria-label={label}
+      title={label}
+      className="rounded-md flex items-center justify-center active:scale-95 transition disabled:opacity-40"
+      style={{ background: C.blueDark, color: 'white', width: '44px', height: '44px' }}
     >
       {children}
     </button>
@@ -1276,11 +1292,16 @@ function GameView(p) {
                                : state.setsB >= setsToWin ? state.teamB.name : null;
         if (state.bestOf > 1 && seriesWinnerName) {
           return (
-            <div className="mb-2 py-2 px-2 rounded-lg text-center flex items-center justify-center gap-1" style={{ background: C.gold, color: C.blueDark, border: `2px solid ${C.blueDark}` }}>
-              <Trophy size={16} />
-              <span className="text-base font-bold tracking-wide" style={{ fontFamily: '"Bebas Neue", sans-serif', letterSpacing: '0.05em' }}>
-                {seriesWinnerName.toUpperCase()} {t.series_won}
-              </span>
+            <div role="status" className="series-banner mb-2 py-3 px-3 rounded-xl text-center" style={{ background: C.greenDark, color: 'white', border: `2px solid ${C.gold}` }}>
+              <div className="flex items-center justify-center gap-2">
+                <Trophy size={24} style={{ color: C.gold }} />
+                <span className="font-bold tracking-wide" style={{ fontFamily: '"Bebas Neue", sans-serif', letterSpacing: '0.05em', fontSize: '24px', lineHeight: 1.1 }}>
+                  {seriesWinnerName.toUpperCase()} {t.series_won}
+                </span>
+              </div>
+              <div className="text-sm font-semibold mt-0.5" style={{ opacity: 0.95 }}>
+                {t.series_score_line(state.setsA, state.setsB)}
+              </div>
             </div>
           );
         }
@@ -1341,11 +1362,11 @@ function GameView(p) {
             <span>{t.no_caben}</span>
             <button
               onClick={() => setNoCabenToast(false)}
-              className="p-0.5 rounded active:scale-90 transition"
-              style={{ color: C.amber }}
+              className="rounded flex items-center justify-center active:scale-90 transition"
+              style={{ color: C.amber, width: '44px', height: '44px', margin: '-12px -12px -12px 0' }}
               aria-label={t.close}
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
           <div className="text-xs mt-0.5" style={{ color: C.textLight, lineHeight: 1.35 }}>
@@ -1440,18 +1461,33 @@ function GameView(p) {
         </div>
 
         <div
-          className="py-0.5 text-center text-[9px] font-semibold"
-          style={{ display: 'grid', gridTemplateColumns: GRID_5, background: '#eff6ff', color: C.textLight, letterSpacing: '0.05em' }}
+          className="items-center py-2 text-center"
+          style={{ display: 'grid', gridTemplateColumns: GRID_5, alignItems: 'center', background: '#e2e8f0', color: C.text, borderBottom: `2px solid ${C.blueDark}` }}
         >
+          <div className="text-[11px] font-bold tracking-wider" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blueDark }}>{t.total}</div>
+          <div className="col-span-2 flex flex-col items-center justify-center">
+            <TotalNum value={totalA} other={totalB} color={C.red} leader={totalA > 0 && totalA > totalB} />
+            <ToGo t={t} total={totalA} target={state.target} done={!!winner} />
+          </div>
+          <div className="col-span-2 flex flex-col items-center justify-center">
+            <TotalNum value={totalB} other={totalA} color={C.blue} leader={totalB > 0 && totalB > totalA} />
+            <ToGo t={t} total={totalB} target={state.target} done={!!winner} />
+          </div>
           <div></div>
-          <div>•</div>
-          <div style={{ color: C.amber }}>P.C.</div>
-          <div>•</div>
-          <div style={{ color: C.amber }}>P.C.</div>
+        </div>
+        <div
+          className="py-0.5 text-center text-[11px] font-semibold"
+          style={{ display: 'grid', gridTemplateColumns: GRID_5, background: '#eff6ff', color: C.textLight, letterSpacing: '0.03em' }}
+        >
+          <div>#</div>
+          <div>{t.col_pts}</div>
+          <div style={{ color: C.amberDark }}>{t.col_bonus}</div>
+          <div>{t.col_pts}</div>
+          <div style={{ color: C.amberDark }}>{t.col_bonus}</div>
           <div></div>
         </div>
 
-        <div ref={roundsScrollRef} className="overflow-y-auto" style={{ maxHeight: '32vh', background: 'white' }}>
+        <div ref={roundsScrollRef} className="rounds-scroll overflow-y-auto" style={{ background: 'white' }}>
           {state.rounds.length === 0 && !(pendingPasoA + pendingPasoB + pendingTenA + pendingTenB) ? (
             <div className="text-center py-6 italic text-sm" style={{ color: C.textLight }}>{t.no_rounds}</div>
           ) : (
@@ -1460,8 +1496,9 @@ function GameView(p) {
                 <button
                   key={i}
                   onClick={() => setEditingRound(i)}
+                  aria-label={`${t.edit_round} P${i + 1}`}
                   className="w-full items-center py-1.5 text-center active:bg-blue-50 transition"
-                  style={{ display: 'grid', gridTemplateColumns: GRID_5, alignItems: 'center', borderBottom: `1px solid ${C.border}` }}
+                  style={{ display: 'grid', gridTemplateColumns: GRID_5, alignItems: 'center', borderBottom: `1px solid ${C.border}`, minHeight: '44px' }}
                 >
                   <div className="text-xs font-semibold" style={{ color: C.textLight }}>P{i + 1}</div>
                   <ScoreSlot value={r.a} color={C.red} />
@@ -1497,11 +1534,11 @@ function GameView(p) {
                   />
                   <button
                     onClick={clearAllPending}
-                    className="active:scale-90"
-                    style={{ color: C.amber, margin: '0 auto' }}
+                    className="flex items-center justify-center active:scale-90"
+                    style={{ color: C.amber, margin: '0 auto', width: '28px', height: '44px' }}
                     aria-label={t.clear_all_bonus}
                   >
-                    <X size={14} />
+                    <X size={16} />
                   </button>
                 </div>
               )}
@@ -1509,25 +1546,6 @@ function GameView(p) {
           )}
         </div>
 
-        <div
-          className="items-center py-2 text-center"
-          style={{ display: 'grid', gridTemplateColumns: GRID_5, alignItems: 'center', background: '#e2e8f0', color: C.text, borderTop: `2px solid ${C.blueDark}` }}
-        >
-          <div className="text-[10px] font-bold tracking-wider" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blueDark }}>{t.total}</div>
-          <div className="col-span-2 flex flex-col items-center justify-center">
-            <div className="text-2xl font-bold tabular-nums flex items-center justify-center gap-1" style={{ fontFamily: '"Bebas Neue", sans-serif', color: totalA > 0 ? (totalA > totalB ? C.gold : C.red) : C.textLight }}>
-              {totalA === 0 && totalB > 0 ? <span style={{ fontSize: '22px', lineHeight: 1 }}>👞</span> : totalA}
-            </div>
-            <ToGo t={t} total={totalA} target={state.target} done={!!winner} />
-          </div>
-          <div className="col-span-2 flex flex-col items-center justify-center">
-            <div className="text-2xl font-bold tabular-nums flex items-center justify-center gap-1" style={{ fontFamily: '"Bebas Neue", sans-serif', color: totalB > 0 ? (totalB > totalA ? C.gold : C.blue) : C.textLight }}>
-              {totalB === 0 && totalA > 0 ? <span style={{ fontSize: '22px', lineHeight: 1 }}>👞</span> : totalB}
-            </div>
-            <ToGo t={t} total={totalB} target={state.target} done={!!winner} />
-          </div>
-          <div></div>
-        </div>
       </div>
 
       {/* Action footer — Actualizar, Sugerencias, Contribuyentes */}
@@ -1535,8 +1553,9 @@ function GameView(p) {
         <button
           onClick={checkForUpdates}
           disabled={updating}
-          className="px-3 py-1.5 rounded-lg active:scale-95 transition disabled:opacity-60 flex items-center gap-1"
+          className="px-3 rounded-lg active:scale-95 transition disabled:opacity-60 flex items-center gap-1"
           style={{
+            minHeight: '44px',
             background: upToDateFlash ? C.green : C.blue,
             color: 'white',
             fontWeight: 700,
@@ -1551,8 +1570,9 @@ function GameView(p) {
             const subject = encodeURIComponent(t.feedback_subject || 'Sugerencia');
             window.location.href = `mailto:jsrd12@gmail.com?subject=${subject}`;
           }}
-          className="px-3 py-1.5 rounded-lg active:scale-95 transition flex items-center gap-1"
+          className="px-3 rounded-lg active:scale-95 transition flex items-center gap-1"
           style={{
+            minHeight: '44px',
             background: 'white',
             color: C.blue,
             fontWeight: 700,
@@ -1567,8 +1587,9 @@ function GameView(p) {
         </button>
         <button
           onClick={onShowContributors}
-          className="px-3 py-1.5 rounded-lg active:scale-95 transition flex items-center gap-1"
+          className="px-3 rounded-lg active:scale-95 transition flex items-center gap-1"
           style={{
+            minHeight: '44px',
             background: 'white',
             color: C.blue,
             fontWeight: 700,
@@ -1618,8 +1639,8 @@ function ContributorsModal({ t, onClose }) {
           </h3>
           <button
             onClick={onClose}
-            className="p-2 -m-1 rounded-full active:scale-90"
-            style={{ background: '#f1f5f9' }}
+            className="flex items-center justify-center rounded-full active:scale-90"
+            style={{ background: '#f1f5f9', width: '44px', height: '44px' }}
             aria-label={t.close}
           >
             <X size={18} />
@@ -1673,6 +1694,32 @@ function ToGo({ t, total, target, done }) {
   );
 }
 
+// Running total. The leading team's total sits in a gold pill with dark text,
+// which stays readable on the grey totals bar (gold text alone did not).
+function TotalNum({ value, other, color, leader, size = 'lg' }) {
+  const fontSize = size === 'lg' ? '24px' : '20px';
+  if (value === 0 && other > 0) {
+    return <div style={{ fontSize: '22px', lineHeight: 1 }}>👞</div>;
+  }
+  return (
+    <div
+      className="font-bold tabular-nums flex items-center justify-center"
+      data-leader={leader ? 'true' : undefined}
+      style={{
+        fontFamily: '"Bebas Neue", sans-serif',
+        fontSize,
+        lineHeight: 1.15,
+        color: leader ? C.blueDark : value > 0 ? color : C.textLight,
+        background: leader ? C.gold : 'transparent',
+        borderRadius: '999px',
+        padding: leader ? '0 12px' : 0,
+      }}
+    >
+      {value}
+    </div>
+  );
+}
+
 function ScoreSlot({ value, color }) {
   return (
     <div className="text-lg font-bold tabular-nums" style={{ color: value > 0 ? color : C.textLight, fontFamily: '"Bebas Neue", sans-serif', opacity: value > 0 ? 1 : 0.4 }}>
@@ -1691,7 +1738,7 @@ function BonusSlot({ value, count }) {
         +{value}
       </span>
       {count > 1 && (
-        <span className="text-[8px] font-semibold" style={{ color: C.amber }}>×{count}</span>
+        <span className="text-[10px] font-semibold" style={{ color: C.amberDark }}>×{count}</span>
       )}
     </div>
   );
@@ -1706,7 +1753,7 @@ function TeamRow({ t, state, setsA, setsB, history, editingField, setEditingFiel
 
   const Score = ({ label, a, b, suffix, primary }) => (
     <div className="flex flex-col items-center" style={{ marginTop: primary ? 0 : '2px' }}>
-      <span style={{ fontSize: primary ? '9px' : '8px', color: C.textLight, fontWeight: 700, letterSpacing: '0.15em' }}>
+      <span style={{ fontSize: '11px', color: C.textLight, fontWeight: 700, letterSpacing: '0.1em' }}>
         {label}
       </span>
       <div className="flex items-baseline gap-1" style={{ fontFamily: '"Bebas Neue", sans-serif', lineHeight: 1 }}>
@@ -1714,7 +1761,7 @@ function TeamRow({ t, state, setsA, setsB, history, editingField, setEditingFiel
         <span style={{ fontSize: primary ? '14px' : '11px', color: C.textLight }}>-</span>
         <span style={{ fontSize: primary ? '20px' : '14px', color: C.blue, fontWeight: 700 }}>{b}</span>
         {suffix && (
-          <span style={{ fontSize: '9px', color: C.textLight, marginLeft: '2px' }}>{suffix}</span>
+          <span style={{ fontSize: '11px', color: C.textLight, marginLeft: '2px' }}>{suffix}</span>
         )}
       </div>
     </div>
@@ -1774,7 +1821,7 @@ function CompactTeamCard({ team, teamKey, accent, editingField, setEditingField,
         size="lg"
         accent={accent}
       />
-      <div style={{ fontSize: '10px', color: C.textLight, marginTop: '1px' }}>
+      <div style={{ fontSize: '11px', color: C.textLight, marginTop: '1px' }}>
         <EditableLine
           value={team.p1}
           editing={editingField === fieldKey('p1')}
@@ -1818,7 +1865,7 @@ function EditableLine({ value, editing, onEdit, onSave, onChange, size, accent }
     );
   }
   return (
-    <button onClick={onEdit} className="flex items-center gap-0.5 justify-center active:opacity-70">
+    <button onClick={onEdit} className="flex items-center gap-0.5 justify-center active:opacity-70" style={{ minHeight: size === 'lg' ? '36px' : '28px' }}>
       <span style={styles}>{value || '...'}</span>
       <Pencil size={size === 'lg' ? 9 : 8} style={{ color: accent, opacity: 0.5 }} />
     </button>
@@ -1845,7 +1892,7 @@ function ScoreBox({ value, onChange, onEnter, accent, label, invalid }) {
 }
 
 // =================== NEW GAME MODAL ===================
-function NewGameModal({ t, state, roundCount, onSaveAndNew, onDiscardAndNew, onCancel }) {
+function NewGameModal({ t, state, roundCount, winner, onSaveAndNew, onDiscardAndNew, onCancel }) {
   const [selectedMode, setSelectedMode] = useState(state.bestOf || 1);
   const apply = (action) => action(selectedMode);
   useEscape(onCancel);
@@ -1857,7 +1904,7 @@ function NewGameModal({ t, state, roundCount, onSaveAndNew, onDiscardAndNew, onC
     >
       <div role="dialog" aria-modal="true" aria-labelledby="new-game-title" className="w-full max-w-sm rounded-xl p-4 max-h-[85vh] overflow-y-auto" style={{ background: 'white' }}>
         <h3 id="new-game-title" className="text-lg font-bold mb-1 text-center" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blue, letterSpacing: '0.05em' }}>
-          {t.confirm_new_title}
+          {winner ? t.game_done_title(winner) : t.confirm_new_title}
         </h3>
         {roundCount > 0 && (
           <p className="text-xs mb-3 text-center" style={{ color: C.textLight }}>
@@ -1867,7 +1914,7 @@ function NewGameModal({ t, state, roundCount, onSaveAndNew, onDiscardAndNew, onC
 
         {/* Game mode selector */}
         <div className="mb-3">
-          <div className="text-[10px] font-semibold mb-1.5 text-center" style={{ color: C.textLight, letterSpacing: '0.15em' }}>
+          <div className="text-[11px] font-semibold mb-1.5 text-center" style={{ color: C.textLight, letterSpacing: '0.1em' }}>
             {t.new_game_mode.toUpperCase()}
           </div>
           <div className="grid grid-cols-3 gap-1.5">
@@ -2065,29 +2112,30 @@ function EditTeamPanel({ label, accent, score, setScore, count, setCount, tenCou
       <div className="text-center text-xs font-bold mb-1" style={{ color: accent, fontFamily: '"Bebas Neue", sans-serif', letterSpacing: '0.05em' }}>
         {label}
       </div>
-      <div className="text-[9px] mb-1 text-center" style={{ color: C.textLight }}>{t.main_score}</div>
+      <div className="text-[11px] mb-1 text-center" style={{ color: C.textLight }}>{t.main_score}</div>
       <input
         type="number" inputMode="numeric"
+        aria-label={`${label} ${t.main_score}`}
         value={score}
         onChange={(e) => setScore(e.target.value)}
         className="w-full text-center text-xl font-bold rounded px-2 py-1.5 outline-none mb-2"
         style={{ border: `1px solid ${C.border}`, color: accent, fontFamily: '"Bebas Neue", sans-serif' }}
       />
-      <div className="text-[9px] mb-1 text-center" style={{ color: C.textLight }}>{t.pc_count}</div>
+      <div className="text-[11px] mb-1 text-center" style={{ color: C.textLight }}>{t.pc_count}</div>
       <div className="grid grid-cols-[auto_1fr_auto] gap-1 items-center">
-        <button onClick={() => setCount(Math.max(0, count - 1))} className="w-7 h-7 rounded font-bold active:scale-90" style={{ background: C.amberLight, color: C.amber }}>−</button>
-        <div className="text-center font-bold" style={{ color: C.amber, fontFamily: '"Bebas Neue", sans-serif', fontSize: '15px' }}>
+        <button onClick={() => setCount(Math.max(0, count - 1))} aria-label={`${label}: ${t.bonus_pc} ${t.less}`} className="stepper-btn rounded font-bold active:scale-90" style={{ background: C.amberLight, color: C.amberDark }}>−</button>
+        <div className="text-center font-bold" style={{ color: C.amberDark, fontFamily: '"Bebas Neue", sans-serif', fontSize: '15px' }}>
           {count > 0 ? `+${count * pasoValue} ×${count}` : '—'}
         </div>
-        <button onClick={() => setCount(count + 1)} className="w-7 h-7 rounded font-bold active:scale-90" style={{ background: C.amber, color: 'white' }}>+</button>
+        <button onClick={() => setCount(count + 1)} aria-label={`${label}: ${t.bonus_pc} ${t.more}`} className="stepper-btn rounded font-bold active:scale-90" style={{ background: C.amberDark, color: 'white' }}>+</button>
       </div>
-      <div className="text-[9px] mb-1 mt-2 text-center" style={{ color: C.textLight }}>{t.bonus_10}</div>
+      <div className="text-[11px] mb-1 mt-2 text-center" style={{ color: C.textLight }}>{t.bonus_10}</div>
       <div className="grid grid-cols-[auto_1fr_auto] gap-1 items-center">
-        <button onClick={() => setTenCount(Math.max(0, tenCount - 1))} className="w-7 h-7 rounded font-bold active:scale-90" style={{ background: '#dcfce7', color: C.green }}>−</button>
-        <div className="text-center font-bold" style={{ color: C.green, fontFamily: '"Bebas Neue", sans-serif', fontSize: '15px' }}>
+        <button onClick={() => setTenCount(Math.max(0, tenCount - 1))} aria-label={`${label}: +${tenValue} ${t.less}`} className="stepper-btn rounded font-bold active:scale-90" style={{ background: '#dcfce7', color: C.greenDark }}>−</button>
+        <div className="text-center font-bold" style={{ color: C.greenDark, fontFamily: '"Bebas Neue", sans-serif', fontSize: '15px' }}>
           {tenCount > 0 ? `+${tenCount * tenValue} ×${tenCount}` : '—'}
         </div>
-        <button onClick={() => setTenCount(tenCount + 1)} className="w-7 h-7 rounded font-bold active:scale-90" style={{ background: C.green, color: 'white' }}>+</button>
+        <button onClick={() => setTenCount(tenCount + 1)} aria-label={`${label}: +${tenValue} ${t.more}`} className="stepper-btn rounded font-bold active:scale-90" style={{ background: C.greenDark, color: 'white' }}>+</button>
       </div>
     </div>
   );
@@ -2097,8 +2145,8 @@ function EditTeamPanel({ label, accent, score, setScore, count, setCount, tenCou
 function SettingsView({ t, state, update, onClose }) {
   return (
     <div>
-      <button onClick={onClose} className="flex items-center gap-1 mb-3 text-sm font-semibold active:scale-95 transition" style={{ color: C.blue }}>
-        <ChevronLeft size={16} /> {t.back}
+      <button onClick={onClose} className="flex items-center gap-1 mb-3 text-sm font-semibold active:scale-95 transition" style={{ color: C.blue, minHeight: '44px' }}>
+        <ChevronLeft size={18} /> {t.back}
       </button>
       <h2 className="text-xl mb-3 font-bold" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blue, letterSpacing: '0.08em' }}>
         {t.settings}
@@ -2234,8 +2282,8 @@ function AboutView({ t, state, onClose }) {
 
   return (
     <div>
-      <button onClick={onClose} className="flex items-center gap-1 mb-3 text-sm font-semibold active:scale-95 transition" style={{ color: C.blue }}>
-        <ChevronLeft size={16} /> {t.back}
+      <button onClick={onClose} className="flex items-center gap-1 mb-3 text-sm font-semibold active:scale-95 transition" style={{ color: C.blue, minHeight: '44px' }}>
+        <ChevronLeft size={18} /> {t.back}
       </button>
 
       <div className="text-center mb-4">
@@ -2353,8 +2401,8 @@ function HistoryView({ t, state, history, onDelete, onClose }) {
 
   return (
     <div>
-      <button onClick={onClose} className="flex items-center gap-1 mb-3 text-sm font-semibold active:scale-95 transition" style={{ color: C.blue }}>
-        <ChevronLeft size={16} /> {t.back}
+      <button onClick={onClose} className="flex items-center gap-1 mb-3 text-sm font-semibold active:scale-95 transition" style={{ color: C.blue, minHeight: '44px' }}>
+        <ChevronLeft size={18} /> {t.back}
       </button>
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-xl font-bold" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blue, letterSpacing: '0.08em' }}>
@@ -2377,7 +2425,7 @@ function HistoryView({ t, state, history, onDelete, onClose }) {
       ) : (
         <div className="space-y-2">
           {history.map((g) => (
-            <HistoryCard key={g.id} game={g} t={t} onDelete={() => onDelete(g.id)} onOpen={() => setSelected(g)} />
+            <HistoryCard key={g.id} game={g} t={t} lang={state.lang} onDelete={() => onDelete(g.id)} onOpen={() => setSelected(g)} />
           ))}
         </div>
       )}
@@ -2533,8 +2581,8 @@ function ExportModal({ t, state, history, onClose }) {
           </h3>
           <button
             onClick={onClose}
-            className="p-2 -m-1 rounded-full active:scale-90"
-            style={{ background: '#f1f5f9' }}
+            className="flex items-center justify-center rounded-full active:scale-90"
+            style={{ background: '#f1f5f9', width: '44px', height: '44px' }}
             aria-label={t.close}
           >
             <X size={18} />
@@ -2653,7 +2701,7 @@ function ExportModal({ t, state, history, onClose }) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-[11px] font-semibold" style={{ color: C.textLight }}>
-                      {formatUSDateTime(new Date(g.date))}
+                      {formatDateTime(g.date, state.lang)}
                     </div>
                     <div className="text-sm font-bold flex items-center gap-1.5" style={{ color: C.text, marginTop: '1px' }}>
                       <span style={{ color: aWon ? C.gold : C.text }}>{g.teamA?.name}</span>
@@ -2745,9 +2793,9 @@ function formatGamesAsCSV(games, t) {
   return lines.join('\n');
 }
 
-function HistoryCard({ game, t, onDelete, onOpen }) {
+function HistoryCard({ game, t, lang, onDelete, onOpen }) {
   const date = new Date(game.date);
-  const dateStr = formatUSDateTime(date);
+  const dateStr = formatDateTime(date, lang);
   const aWon = game.winner === game.teamA.name;
   return (
     <div className="p-3 rounded-lg shadow-sm" style={{ background: 'white', border: `1px solid ${C.border}` }}>
@@ -2755,16 +2803,16 @@ function HistoryCard({ game, t, onDelete, onOpen }) {
         <button onClick={onOpen} className="text-sm font-semibold tracking-wide active:opacity-70" style={{ color: C.blue }}>
           {dateStr}
         </button>
-        <button onClick={onDelete} className="opacity-60 active:scale-90 transition" style={{ color: C.red }}>
-          <Trash2 size={16} />
+        <button onClick={onDelete} aria-label={t.delete_game} className="flex items-center justify-center active:scale-90 transition" style={{ color: C.red, width: '44px', height: '44px', margin: '-10px -10px 0 0' }}>
+          <Trash2 size={18} />
         </button>
       </div>
       <button onClick={onOpen} className="w-full grid grid-cols-2 gap-2 active:opacity-80">
         <TeamSummary team={game.teamA} total={game.totalA} accent={C.red} isWinner={aWon} />
         <TeamSummary team={game.teamB} total={game.totalB} accent={C.blue} isWinner={!aWon && game.winner === game.teamB.name} />
       </button>
-      <div className="text-[10px] tracking-wider text-center mt-2" style={{ color: C.textLight }}>
-        {game.rounds.length} {t.rounds_word}{game.endedEarly ? ` · ${t.ended_early}` : ''}
+      <div className="text-[11px] tracking-wider text-center mt-2" style={{ color: C.textLight }}>
+        {t.rounds_count(game.rounds.length)}{game.endedEarly ? ` · ${t.ended_early}` : ''}
       </div>
     </div>
   );
@@ -2774,9 +2822,9 @@ function TeamSummary({ team, total, accent, isWinner }) {
   const players = [team.p1, team.p2].filter(Boolean).join(' · ');
   return (
     <div className="p-2 rounded-lg text-center" style={{ background: isWinner ? C.gold : 'white', border: `2px solid ${isWinner ? C.blueDark : accent}` }}>
-      <div className="font-bold text-xs" style={{ color: accent }}>{team.name}</div>
-      {players && <div className="text-[9px] mb-0.5" style={{ color: C.textLight }}>{players}</div>}
-      <div className="text-xl font-bold tabular-nums" style={{ color: accent, fontFamily: '"Bebas Neue", sans-serif' }}>{total}</div>
+      <div className="font-bold text-xs" style={{ color: isWinner ? C.blueDark : accent }}>{team.name}</div>
+      {players && <div className="text-[11px] mb-0.5" style={{ color: isWinner ? C.blueDark : C.textLight }}>{players}</div>}
+      <div className="text-xl font-bold tabular-nums" style={{ color: isWinner ? C.blueDark : accent, fontFamily: '"Bebas Neue", sans-serif' }}>{total}</div>
     </div>
   );
 }
@@ -2787,7 +2835,7 @@ function HistoryDetail({ game, t, state, onBack }) {
   const date = new Date(game.date);
 
   const exportText = async () => {
-    const text = formatGameAsText(game, t);
+    const text = formatGameAsText(game, t, state.lang);
     const filename = `domino-${game.id}.txt`;
     try {
       const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
@@ -2830,10 +2878,10 @@ function HistoryDetail({ game, t, state, onBack }) {
 
   return (
     <div>
-      <button onClick={onBack} className="flex items-center gap-1 mb-3 text-sm font-semibold active:scale-95 transition" style={{ color: C.blue }}>
-        <ChevronLeft size={16} /> {t.back}
+      <button onClick={onBack} className="flex items-center gap-1 mb-3 text-sm font-semibold active:scale-95 transition" style={{ color: C.blue, minHeight: '44px' }}>
+        <ChevronLeft size={18} /> {t.back}
       </button>
-      <div className="text-sm font-semibold text-center mb-2" style={{ color: C.blue }}>{formatUSDateTime(date)}</div>
+      <div className="text-sm font-semibold text-center mb-2" style={{ color: C.blue }}>{formatDateTime(date, state.lang)}</div>
 
       <div className="grid grid-cols-2 gap-2 mb-3">
         <TeamSummary team={game.teamA} total={game.totalA} accent={C.red} isWinner={aWon} />
@@ -2869,17 +2917,28 @@ function HistoryDetail({ game, t, state, onBack }) {
         ))}
         <div className="items-center py-2 text-center"
           style={{ display: 'grid', gridTemplateColumns: GRID_5_HIST, alignItems: 'center', background: '#e2e8f0', color: C.text, borderTop: `2px solid ${C.blueDark}` }}>
-          <div className="text-[10px] font-bold tracking-wider" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blueDark }}>{t.total}</div>
-          <div className="col-span-2 text-xl font-bold tabular-nums flex items-center justify-center gap-1" style={{ fontFamily: '"Bebas Neue", sans-serif', color: game.totalA > 0 ? (aWon ? C.gold : C.red) : C.textLight }}>
-            {game.totalA === 0 && game.totalB > 0 ? <span style={{ fontSize: '20px', lineHeight: 1 }}>👞</span> : game.totalA}
-          </div>
-          <div className="col-span-2 text-xl font-bold tabular-nums flex items-center justify-center gap-1" style={{ fontFamily: '"Bebas Neue", sans-serif', color: game.totalB > 0 ? (bWon ? C.gold : C.blue) : C.textLight }}>
-            {game.totalB === 0 && game.totalA > 0 ? <span style={{ fontSize: '20px', lineHeight: 1 }}>👞</span> : game.totalB}
-          </div>
+          <div className="text-[11px] font-bold tracking-wider" style={{ fontFamily: '"Bebas Neue", sans-serif', color: C.blueDark }}>{t.total}</div>
+          <div className="col-span-2 flex justify-center"><TotalNum value={game.totalA} other={game.totalB} color={C.red} leader={aWon} size="md" /></div>
+          <div className="col-span-2 flex justify-center"><TotalNum value={game.totalB} other={game.totalA} color={C.blue} leader={bWon} size="md" /></div>
         </div>
       </div>
     </div>
   );
+}
+
+// =================== DATES ===================
+// Dates people read (history, detail, exports) follow the app language:
+// Spanish uses the Dominican format, English the US one. CSV keeps
+// formatUSDateTime so spreadsheets that read old exports still parse it.
+function formatDateTime(date, lang) {
+  const d = (date instanceof Date) ? date : new Date(date);
+  try {
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'es-DO', {
+      day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+    }).format(d);
+  } catch (e) {
+    return formatUSDateTime(d);
+  }
 }
 
 // =================== TEXT EXPORT ===================
@@ -2895,7 +2954,7 @@ function formatUSDateTime(date) {
   return `${m}/${day}/${yy} ${h}:${min} ${ampm}`;
 }
 
-function formatGameAsText(game, t) {
+function formatGameAsText(game, t, lang) {
   const lines = [];
   const players = (team) => [team.p1, team.p2].filter(Boolean).join(', ');
   const cell = (main, bonus, count) => {
@@ -2907,7 +2966,7 @@ function formatGameAsText(game, t) {
   lines.push('==================================');
   lines.push(`       ${t.text_export_title || 'DOMINÓ'} - ` + (t.game_export_subject || 'Game'));
   lines.push('==================================');
-  lines.push('Fecha: ' + formatUSDateTime(new Date(game.date)));
+  lines.push((lang === 'en' ? 'Date: ' : 'Fecha: ') + formatDateTime(game.date, lang));
   lines.push('');
 
   // Teams + players + final totals
@@ -2988,7 +3047,7 @@ function renderGameToBlob({ state, totalA, totalB, winner, date, t }) {
 
       ctx.font = '14px Inter, system-ui, sans-serif';
       ctx.fillStyle = C.blueLight;
-      ctx.fillText(date.toLocaleString(), W / 2, y + 90);
+      ctx.fillText(formatDateTime(date, state.lang), W / 2, y + 90);
 
       y = PAD + headerH + 20;
       const teamW = (W - PAD * 2 - 20) / 2;

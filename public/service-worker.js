@@ -1,6 +1,6 @@
 // Dominó Scorekeeper - Service Worker
 // Bump CACHE_VERSION when shipping a new build to force clients to refresh.
-const CACHE_VERSION = 'domino-v27';
+const CACHE_VERSION = 'domino-v28';
 
 const ASSETS = [
   './',
@@ -15,6 +15,8 @@ const ASSETS = [
   './apple-touch-icon.png',
   './favicon-32.png',
   './favicon-16.png',
+  './fonts/bebas-neue-latin.woff2',
+  './fonts/inter-latin.woff2',
 ];
 
 self.addEventListener('install', (event) => {
