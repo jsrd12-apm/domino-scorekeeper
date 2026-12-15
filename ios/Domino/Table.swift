@@ -146,12 +146,25 @@ struct Table: Codable {
     world.stock = pool
     return world
   }
+  // If the last outside connector closes this end, nobody can reopen the double.
+  // Use only the chain and our own tiles, even when advising a bot.
+  private func vulnerableDouble(_ m: Move) -> Int? {
+    guard !line.isEmpty, m.tile.a != m.tile.b else { return nil }
+    let v = m.tile.other(ends[m.left ? 0 : 1])
+    guard ends[m.left ? 1 : 0] != v, hands[turn].contains(Tile(v, v)),
+      !hands[turn].contains(where: { $0 != m.tile && $0.a != $0.b && $0.matches(v) })
+    else { return nil }
+    // Six non-doubles per number. Four played plus this move leaves one.
+    let used = line.filter { $0[0] != $0[1] && $0.contains(v) }.count
+    return used == 4 ? v : nil
+  }
   func rank(_ m: Move, _ level: Int) -> Int {
     let t = m.tile
     if level <= 1 || line.isEmpty { return t.sum }
     let v = t.other(ends[m.left ? 0 : 1])
     var score = t.sum + (t.a == t.b ? 5 : 0)
-    score += hands[turn].filter { $0 != t && $0.matches(v) }.count * 3
+    score += hands[turn].filter { $0 != t && $0.a != $0.b && $0.matches(v) }.count * 3
+    if vulnerableDouble(m) != nil { score -= 16 }
     if missing[nextSeat].contains(v) { score += 8 }
     if count == 4 && missing[(turn + 2) % 4].contains(v) { score -= 6 }
     return score
@@ -183,10 +196,20 @@ struct Table: Codable {
     }
     if hands[turn].count == 1 { return "Con esta ficha cierras la mano." }
     let v = m.tile.other(ends[m.left ? 0 : 1])
+    if let risk = vulnerableDouble(m) {
+      return "Si cierran el \(risk), el \(risk)·\(risk) queda muerto."
+    }
+    for alternative in moves {
+      guard let risk = vulnerableDouble(alternative), !m.tile.matches(risk) else { continue }
+      let seen = Set(line.map { Tile($0[0], $0[1]) } + hands[turn])
+      if let closer = Tile.all.first(where: { $0.matches(risk) && !seen.contains($0) }) {
+        return "Guarda el \(alternative.tile.label). Si abres el \(risk), el \(closer.label) puede matar tu \(risk)·\(risk)."
+      }
+    }
     if missing[nextSeat].contains(v) {
       return "El rival pasó con \(v) abierto. Déjale ese extremo."
     }
-    let support = hands[turn].filter { $0 != m.tile && $0.matches(v) }.count
+    let support = hands[turn].filter { $0 != m.tile && $0.a != $0.b && $0.matches(v) }.count
     if support > 0 {
       let rest = support == 1 ? "otra ficha" : "\(support) fichas"
       return "Abres el \(v) y conservas \(rest) con ese número."

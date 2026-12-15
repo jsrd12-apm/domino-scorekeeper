@@ -136,7 +136,9 @@ struct Rack: View {
         Text("\(count)").font(.system(size: 12, weight: .bold, design: .rounded))
           .foregroundStyle(MesaColor.night).frame(minWidth: 19, minHeight: 18)
           .background(color, in: Capsule())
-      }.foregroundStyle(color)
+      }.foregroundStyle(active ? MesaColor.night : color)
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(active ? MesaColor.mint : Color.clear, in: Capsule())
       HStack(spacing: 2) {
         ForEach(0..<count, id: \.self) { k in
           let lifting = liftIndex == k
@@ -147,12 +149,12 @@ struct Rack: View {
       }
       .background {
         if active {
-          RoundedRectangle(cornerRadius: 7).fill(MesaColor.mint.opacity(0.20)).padding(-4)
+          RoundedRectangle(cornerRadius: 7).fill(MesaColor.mint.opacity(0.46)).padding(-4)
         }
       }
       .overlay {
         if active {
-          RoundedRectangle(cornerRadius: 7).strokeBorder(MesaColor.mint, lineWidth: 2).padding(-4)
+          RoundedRectangle(cornerRadius: 7).strokeBorder(MesaColor.mint, lineWidth: 3).padding(-5)
             .shadow(color: MesaColor.mint.opacity(0.85), radius: 5)
         }
       }

@@ -248,3 +248,22 @@ func checkTurnOrder() {
   print("Counterclockwise turns through a pass and three plays passed")
 }
 checkTurnOrder()
+
+func checkDobleMuerto() {
+  var t = Table(4, false)
+  t.turn = 0
+  t.line = [[1,4],[4,5],[5,1],[1,6],[6,5],[5,3],[3,6],[6,6],[6,2],[2,3],[3,4],[4,4],[4,2]]
+  t.hands[0] = [Tile(5,5), Tile(0,1), Tile(0,6), Tile(2,5)]
+  let safe = Move(tile: Tile(0,1), left: true)
+  let exposed = Move(tile: Tile(2,5), left: false)
+  assert(t.moves.count == 2 && t.choose(2) == safe)
+  assert(t.explain(safe).contains("5·5") && t.explain(exposed).contains("muerto"))
+  assert(t.explain(safe).contains("2·5") && t.explain(safe).contains("0·5"))
+  t.hands[0].append(Tile(0,5))
+  assert(!t.explain(exposed).contains("muerto"))
+  t.hands[0].removeLast()
+  t.line = t.line.reversed().map { [$0[1], $0[0]] }
+  assert(t.choose(2) == Move(tile: Tile(0,1), left: false))
+  print("Doble muerto, saved connector and mirrored ends passed")
+}
+checkDobleMuerto()

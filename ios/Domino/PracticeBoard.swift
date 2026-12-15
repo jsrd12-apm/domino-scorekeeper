@@ -206,6 +206,7 @@ struct PracticeBoard: View {
         last: table.log.last?.seat == i,
         width: top ? min(266, w.width - 80) : min(155, w.height - 50)
       )
+      .opacity(table.done || mine || i == table.turn ? 1 : 0.65)
       .scaleEffect(small ? 0.76 : 1)
       .rotationEffect(.degrees(top ? 0 : right ? -90 : 90))
       .position(
@@ -301,7 +302,19 @@ struct PracticeBoard: View {
   private var controls: some View {
     VStack(spacing: 2) {
       HStack(spacing: 10) {
-        Text(status).font(.headline).lineLimit(1).minimumScaleFactor(0.66)
+        if !mine && !table.done {
+          let seat = table.seats[table.turn]
+          let arrow = seat == .right ? "arrow.right.circle.fill"
+            : seat == .left ? "arrow.left.circle.fill" : "arrow.up.circle.fill"
+          HStack(spacing: 8) {
+            Image(systemName: arrow).accessibilityHidden(true)
+            Text(status).lineLimit(1).minimumScaleFactor(0.68)
+          }.font(.title3.bold()).foregroundStyle(MesaColor.night)
+            .padding(.horizontal, 14).frame(height: 38)
+            .background(MesaColor.mint, in: Capsule())
+        } else {
+          Text(status).font(.headline).lineLimit(1).minimumScaleFactor(0.66)
+        }
         Spacer(minLength: 0)
         if table.done {
           Button("Siguiente mano") {

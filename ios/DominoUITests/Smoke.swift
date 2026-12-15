@@ -79,10 +79,13 @@ final class Smoke: XCTestCase {
     XCTAssertTrue(left.isEnabled && right.isEnabled)
     tile.press(forDuration: 0.15, thenDragTo: left)
     XCTAssertTrue(app.staticTexts["Juega Jugador 2"].waitForExistence(timeout: 2))
+    XCTAssertTrue(rightSeat.label.contains("juega"))
     XCTAssertTrue(app.staticTexts["Juega Frente"].waitForExistence(timeout: 5))
+    XCTAssertTrue(across.label.contains("juega"))
     XCTAssertTrue(app.staticTexts["lastMove"].label.contains("Jugador 2"))
     XCTAssertTrue(rightSeat.label.contains("4 fichas"))
     XCTAssertTrue(app.staticTexts["Juega Jugador 4"].waitForExistence(timeout: 5))
+    XCTAssertTrue(leftSeat.label.contains("juega"))
     XCTAssertTrue(across.label.contains("4 fichas"))
     XCTAssertTrue(app.staticTexts["Tu turno"].waitForExistence(timeout: 5))
     XCTAssertTrue(leftSeat.label.contains("4 fichas"))
@@ -108,7 +111,7 @@ final class Smoke: XCTestCase {
     XCTAssertEqual(app.steppers.count, 0)
   }
 
-  func testFourteenTiles() {
+  func testFourteenTiles() throws {
     continueAfterFailure = false
     let app = XCUIApplication()
     app.launchArguments = ["-testDomino", UUID().uuidString]
@@ -138,7 +141,12 @@ final class Smoke: XCTestCase {
     XCTAssertTrue(app.staticTexts["Tu turno"].waitForExistence(timeout: 6))
     XCTAssertEqual(tiles.count, 14)
     app.buttons["Salir"].tap()
-    app.buttons["Salir"].firstMatch.tap()
+    // The toolbar and the confirmation dialog both contain a Salir button.
+    let prompt = app.staticTexts["¿Salir de la mesa y reiniciar el marcador?"]
+    XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+    let confirm = try XCTUnwrap(app.buttons.matching(identifier: "Salir").allElementsBoundByIndex
+      .first(where: { $0.isHittable }))
+    confirm.tap()
     XCTAssertTrue(app.staticTexts["14 fichas por jugador · Sin pozo"].waitForExistence(timeout: 5))
     app.buttons["7 fichas"].tap()
     XCTAssertTrue(draw.waitForExistence(timeout: 4))
