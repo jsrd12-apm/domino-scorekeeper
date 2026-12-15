@@ -6,7 +6,9 @@ struct Entry: View {
   @FocusState var focused: Bool
   var body: some View {
     NavigationStack {
-      if let h = Binding($b.draft) {
+      if let original = b.draft {
+        let h = Binding<Hand>(
+          get: { b.draft ?? original }, set: { if b.draft != nil { b.draft = $0 } })
         Form {
           Section {
             Picker("Equipo", selection: h.side) {

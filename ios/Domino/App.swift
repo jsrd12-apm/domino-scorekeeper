@@ -26,7 +26,10 @@ final class Saved<T: Codable>: ObservableObject {
   }
 }
 @main struct DominoApp: App {
-  @StateObject var book = Saved("planilla", Book())
+  @StateObject var book = Saved(
+    CommandLine.arguments.contains("-testDomino")
+      ? "test-planilla" + (UUID(uuidString: CommandLine.arguments.last ?? "") ?? UUID()).uuidString
+      : "planilla", Book())
   var body: some Scene {
     WindowGroup {
       TabView {
