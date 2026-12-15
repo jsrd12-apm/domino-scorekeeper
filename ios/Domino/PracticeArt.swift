@@ -103,6 +103,14 @@ struct Rail: View {
 
 struct Rack: View {
   let liftIndex: Int?
+  let revealed: [Tile]?
+  private var description: String {
+    if let revealed {
+      let values = revealed.map(\.label).joined(separator: ", ")
+      return "\(name), \(revealed.isEmpty ? "sin fichas" : values), \(revealed.reduce(0) { $0 + $1.sum }) puntos"
+    }
+    return "\(name), \(count) fichas" + (active ? ", juega" : last ? ", última jugada" : "")
+  }
   let name: String, count: Int, active: Bool, last: Bool, width: CGFloat
   var body: some View {
     let s = min(17, (width - CGFloat(max(0, count - 1)) * 2) / CGFloat(max(1, count)))
@@ -121,9 +129,13 @@ struct Rack: View {
       HStack(spacing: 2) {
         ForEach(0..<count, id: \.self) { k in
           let lifting = liftIndex == k
-          TileBack(s: s)
-            .opacity(lifting ? 0 : 1)
-            .anchorPreference(key: Takeoff.self, value: .bounds) { lifting ? $0 : nil }
+          if let revealed {
+            Bone(a: revealed[k].a, b: revealed[k].b, size: s, vertical: true)
+          } else {
+            TileBack(s: s)
+              .opacity(lifting ? 0 : 1)
+              .anchorPreference(key: Takeoff.self, value: .bounds) { lifting ? $0 : nil }
+          }
         }
       }
       .background {
@@ -138,7 +150,7 @@ struct Rack: View {
         }
       }
     }.frame(width: width).accessibilityElement(children: .ignore)
-      .accessibilityLabel("\(name), \(count) fichas" + (active ? ", juega" : last ? ", última jugada" : ""))
+      .accessibilityLabel(description)
   }
 }
 

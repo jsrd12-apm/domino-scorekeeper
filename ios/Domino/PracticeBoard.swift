@@ -159,7 +159,7 @@ struct PracticeBoard: View {
               .position(x: map.wood.midX, y: map.wood.midY)
             seats(map)
             chain(map)
-            if flight == nil { targets(map) }
+            if flight == nil && !table.done { targets(map) }
             lastPlay(map)
             controls.frame(width: map.actions.width, height: map.actions.height)
               .position(x: map.actions.midX, y: map.actions.midY)
@@ -207,6 +207,7 @@ struct PracticeBoard: View {
       let shift: CGFloat = small ? 33 : 42
       Rack(
         liftIndex: flight?.seat == i ? flight?.index : nil,
+        revealed: table.done ? table.hands[i] : nil,
         name: table.names[i], count: table.hands[i].count, active: !holding && table.turn == i && !table.done,
         last: holding && showingSeat == i,
         width: top ? min(266, w.width - 80) : min(155, w.height - 50)
@@ -342,7 +343,7 @@ struct PracticeBoard: View {
                 .foregroundStyle(MesaColor.gold)
             }.accessibilityIdentifier("hint")
           }
-          if canUndo {
+          if canUndo && !table.done {
             Button {
               clear()
               undo()
@@ -352,7 +353,10 @@ struct PracticeBoard: View {
           }
         }
       }.frame(height: 44).font(.subheadline.bold()).buttonStyle(.plain)
-      if !guidance.isEmpty {
+      if table.done {
+        Text(table.tally).font(.subheadline.bold()).foregroundStyle(MesaColor.gold)
+          .lineLimit(2).minimumScaleFactor(0.72).accessibilityIdentifier("tally")
+      } else if !guidance.isEmpty {
         Text(guidance).font(.subheadline.weight(.medium)).foregroundStyle(
           hint == nil ? MesaColor.mint : MesaColor.gold
         )

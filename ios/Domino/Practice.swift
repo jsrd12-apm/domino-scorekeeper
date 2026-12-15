@@ -93,7 +93,8 @@ struct Practice: View {
         }
       }
       .sheet(isPresented: $settings) {
-        SoundSettings(sound: sound).presentationDetents([.medium, .large])
+        SoundSettings(sound: sound, rule: $saved.value.rule, completed: saved.value.table?.done == true)
+          .presentationDetents([.medium, .large])
       }
       .navigationTitle("Práctica").navigationBarTitleDisplayMode(.inline)
       .onAppear { visible = true }.onDisappear { visible = false }
@@ -136,8 +137,8 @@ struct Practice: View {
       } footer: {
         Text(
           saved.value.seats == 2 && saved.value.duelSize == .fourteen
-            ? "Sale el doble seis. Si no puedes jugar, pasas. En tranca gana quien tenga menos puntos y se anota los del rival."
-            : "Siete fichas por jugador. Sale el doble mayor o, si no hay dobles, la ficha de mayor valor. En tranca gana quien tenga menos puntos. Se anotan los puntos del rival."
+            ? "Sale el doble seis. Si no puedes jugar, pasas. En tranca gana quien tenga menos puntos y se anota según los ajustes."
+            : "Siete fichas por jugador. Sale el doble mayor o, si no hay dobles, la ficha de mayor valor. En tranca gana quien tenga menos puntos. La puntuación se elige en Ajustes."
         )
       }
       if !saved.value.past.isEmpty {
@@ -159,7 +160,9 @@ struct Practice: View {
     }
   }
   func result(_ t: Table) -> String {
-    if let i = t.winner { return (i == 0 ? "Victoria" : "Derrota") + " · \(t.award) puntos" }
+    if let i = t.winner {
+      return (i == 0 ? "Victoria" : "Derrota") + " · " + t.finishName + " · \(t.award)"
+    }
     return "Empate"
   }
   func total(_ i: Int, _ t: Table) -> Int { saved.value.totals[i] + (t.winner == i ? t.award : 0) }
@@ -179,7 +182,28 @@ struct Review: View {
   var body: some View {
     List {
       if table.done {
-        Section("Puntos restantes") { Text("Nosotros \(table.pips(0)) · Ellos \(table.pips(1))") }
+        Section(table.finishName) {
+          ForEach(table.hands.indices, id: \.self) { i in
+            VStack(alignment: .leading, spacing: 8) {
+              HStack {
+                Text(table.names[i]).bold()
+                Spacer()
+                Text("\(table.remaining(i)) puntos").monospacedDigit()
+              }
+              if table.hands[i].isEmpty {
+                Text("Sin fichas").font(.caption).foregroundStyle(.secondary)
+              } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 34))], alignment: .leading) {
+                  ForEach(table.hands[i], id: \.self) { tile in
+                    Bone(a: tile.a, b: tile.b, size: 29, vertical: true)
+                      .accessibilityElement(children: .ignore).accessibilityLabel(tile.label)
+                  }
+                }
+              }
+            }.padding(.vertical, 4)
+          }
+          Text(table.tally).font(.headline)
+        }
       }
       Section("Jugadas") {
         ForEach(table.log.indices, id: \.self) { i in
@@ -197,6 +221,11 @@ struct Review: View {
 extension Practice {
   static func initialTraining() -> Training {
     #if DEBUG
+      if CommandLine.arguments.contains("-testDomino") && CommandLine.arguments.contains("-finish") {
+        var game = Training.fixture()
+        game.table!.hands[0] = [Tile(2,5)]
+        return game
+      }
       if CommandLine.arguments.contains("-testDomino")
         && CommandLine.arguments.contains("-bothEnds")
       {

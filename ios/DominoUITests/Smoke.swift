@@ -157,6 +157,30 @@ final class Smoke: XCTestCase {
     XCTAssertTrue(draw.waitForExistence(timeout: 4))
     XCTAssertEqual(draw.value as? String, "1")
   }
+  func testFinishReveal() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-testDomino", "-finish", UUID().uuidString]
+    app.launch()
+    app.tabBars.buttons["Práctica"].tap()
+    let seat = app.descendants(matching: .any)["seat-2"].firstMatch
+    XCTAssertTrue(seat.waitForExistence(timeout: 6))
+    XCTAssertFalse(seat.label.contains("·"))
+    app.buttons["Ajustes"].tap()
+    app.buttons["Todas las fichas"].tap()
+    app.buttons["Listo"].tap()
+    app.buttons["tile-2-5"].tap()
+    app.buttons["end-0"].tap()
+    XCTAssertTrue(app.buttons["Siguiente mano"].waitForExistence(timeout: 4))
+    for i in 1...3 {
+      let label = app.descendants(matching: .any)["seat-\(i)"].firstMatch.label
+      XCTAssertTrue(label.contains("·") && label.contains("puntos"))
+    }
+    XCTAssertTrue(app.staticTexts["tally"].label.contains("Todas las fichas"))
+    XCTAssertFalse(app.buttons["Deshacer"].exists)
+    app.buttons["Repasar"].tap()
+    XCTAssertTrue(app.staticTexts["Sin fichas"].waitForExistence(timeout: 4))
+  }
   func testTableSoundSettings() {
     continueAfterFailure = false
     let app = XCUIApplication()

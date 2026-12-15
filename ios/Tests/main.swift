@@ -331,3 +331,116 @@ func checkProtectedFinish() {
   print("Protected finish passed:", deals, "deals,", finishes, "winning branches. Alternative:", passes, "passes,", playable, "playable")
 }
 checkProtectedFinish()
+
+// Construct the public chain from the complement of the supplied hands.
+// Euler's trail keeps every test position connected and free of duplicate tiles.
+func tacticsPosition(_ start: Int, _ own: [Tile], _ outside: [Tile]) -> Table {
+  var t = Table(4, false)
+  t.turn = 0
+  assert(outside.count == 6 && Set(own + outside).count == own.count + 6)
+  t.hands = [own, Array(outside[0...1]), Array(outside[2...3]), Array(outside[4...5])]
+  var left = Tile.all.filter { !(own + outside).contains($0) }
+  var stack = [start], path = [Int]()
+  while let x = stack.last {
+    if let i = left.firstIndex(where: { $0.matches(x) }) {
+      stack.append(left.remove(at: i).other(x))
+    } else {
+      path.append(stack.removeLast())
+    }
+  }
+  assert(left.isEmpty)
+  let route = Array(path.reversed())
+  t.line = zip(route,route.dropFirst()).map { [$0.0,$0.1] }
+  assert(Set(t.line.map { Tile($0[0],$0[1]) } + own + outside).count == 28)
+  return t
+}
+
+func checkTactics() {
+  let lead = Move(tile: Tile(1,2), left: true)
+  let outside = [Tile(1,4),Tile(4,5),Tile(1,5),Tile(0,0),Tile(4,4),Tile(6,6)]
+  let head = tacticsPosition(1, [Tile(1,2),Tile(2,3),Tile(3,3)], outside)
+  assert(head.ends == [1,3])
+  assert(head.explain(lead).contains("cabeza del 2"))
+  assert(head.explain(head.choose(2)!).contains("cabeza"))
+  var cap = tacticsPosition(1, [Tile(1,2),Tile(2,3)], outside)
+  for level in 2...4 { assert(cap.choose(level) == lead) }
+  assert(cap.explain(lead).contains("Capicúa segura"))
+  cap.play(lead)
+  for _ in 0..<3 { assert(cap.moves.isEmpty); cap.play(nil) }
+  let exit = cap.moves[0]
+  assert(cap.explain(exit).contains("Capicúa"))
+  cap.play(exit)
+  assert(cap.done && cap.winner == 0 && cap.log.last!.text.contains("Capicúa"))
+  assert(cap.award == cap.pips(1))
+  let possible = tacticsPosition(1, [Tile(1,2),Tile(2,3)],
+    [Tile(3,4),Tile(4,5),Tile(3,5),Tile(0,0),Tile(4,4),Tile(6,6)])
+  assert(possible.explain(lead).contains("Si no cambian"))
+  var equal = Table(2,false)
+  equal.turn = 0
+  equal.line = [[2,2]]
+  equal.hands[0] = [Tile(2,3)]
+  equal.play(equal.moves.first)
+  assert(!equal.log.last!.text.contains("Capicúa"))
+
+  let lock = Move(tile: Tile(1,2), left: false)
+  var good = tacticsPosition(1, [Tile(1,2),Tile(0,0)],
+    [Tile(2,3),Tile(3,4),Tile(2,4),Tile(5,5),Tile(6,6),Tile(4,4)])
+  assert(good.ends == [1,2])
+  for level in 2...4 { assert(good.choose(level) == lock) }
+  assert(good.explain(lock).contains("todos los repartos"))
+  good.play(lock)
+  for _ in 0..<4 { assert(good.moves.isEmpty); good.play(nil) }
+  assert(good.done && good.winner == 0)
+  let bad = tacticsPosition(1, [Tile(1,2),Tile(6,6),Tile(5,5)],
+    [Tile(0,2),Tile(0,3),Tile(2,3),Tile(0,0),Tile(2,2),Tile(3,3)])
+  for level in 2...4 { assert(bad.choose(level) == lead) }
+  assert(bad.explain(lock).contains("pierdes"))
+  var mixed = tacticsPosition(1, [Tile(1,2),Tile(6,6)],
+    [Tile(0,2),Tile(0,3),Tile(2,3),Tile(0,0),Tile(2,2),Tile(3,3)])
+  let advice = mixed.explain(lock)
+  assert(advice.contains("de 90"))
+  mixed.hands.swapAt(1,2)
+  assert(mixed.explain(lock) == advice)
+  mixed.missing[2] = [0]
+  assert(mixed.explain(lock).contains("pierdes"))
+  print("Cabeza, capicúa and tranque checks passed:",advice)
+}
+checkTactics()
+
+func checkPracticePoints() throws {
+  var g = Training()
+  var t = tacticsPosition(1, [Tile(1,2),Tile(2,3)],
+    [Tile(1,4),Tile(4,5),Tile(1,5),Tile(0,0),Tile(4,4),Tile(6,6)])
+  t.play(Move(tile: Tile(1,2), left: true))
+  for _ in 0..<3 { t.play(nil) }
+  g.table = t
+  g.previous = t
+  assert(g.rule == .losing && t.rule == .losing)
+  t.play(t.moves.first)
+  assert(t.capicua && t.award == 34)
+  g.rule = .all
+  g = try JSONDecoder().decode(Training.self, from: JSONEncoder().encode(g))
+  assert(g.previous?.rule == .all && g.rule == .all)
+  let last = g.table!.moves.first
+  g.table!.play(last)
+  assert(g.table!.award == 40 && g.table!.winner == 0)
+  g.rule = .losing
+  assert(g.table!.award == 40 && g.table!.rule == .all)
+  g.deal()
+  assert(g.past.first?.award == 40 && g.totals == [40,0] && g.table!.rule == .losing)
+  for rule in [PracticeScoring.losing, .all] {
+    for tied in [true,false] {
+      var b = Table(2,false)
+      b.turn = 0
+      b.line = [[6,6]]
+      b.hands = [[Tile(0,4)], [Tile(1,tied ? 3 : 2)]]
+      b.scoring = rule
+      b.play(nil)
+      b.play(nil)
+      assert(b.finishName == "Tranque" && b.done && !b.stock.isEmpty)
+      assert(tied ? (b.winner == nil && b.award == 0) : (b.winner == 1 && b.award == (rule == .all ? 7 : 4)))
+    }
+  }
+  print("Practice scoring, completed-hand integrity, persistence, ties and stock exclusion passed")
+}
+try checkPracticePoints()

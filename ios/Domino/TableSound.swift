@@ -47,6 +47,8 @@ import SwiftUI
 
 struct SoundSettings: View {
   @ObservedObject var sound: TableSound
+  @Binding var rule: PracticeScoring
+  let completed: Bool
   @Environment(\.dismiss) private var dismiss
   var body: some View {
     NavigationStack {
@@ -69,6 +71,16 @@ struct SoundSettings: View {
           Text("Mesa de práctica")
         } footer: {
           Text("Suena al colocar una ficha en la mesa. Respeta el modo silencio del iPhone.")
+        }
+        Section {
+          Picker("Contar", selection: $rule) {
+            Text(PracticeScoring.losing.label).tag(PracticeScoring.losing)
+            Text(PracticeScoring.all.label).tag(PracticeScoring.all)
+          }.pickerStyle(.segmented)
+        } header: {
+          Text(completed ? "Puntuación · Próxima mano" : "Puntuación de la mano")
+        } footer: {
+          Text("Se suman los puntos de las fichas que quedan en las manos elegidas. El pozo no cuenta.")
         }
       }.navigationTitle("Ajustes").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Listo") { dismiss() } }
