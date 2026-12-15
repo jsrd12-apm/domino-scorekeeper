@@ -88,16 +88,21 @@ private struct Lift {
 
 struct PracticeBoard: View {
   let table: Table, flight: BotFlight?
+  let holding: Bool
+  private var showingSeat: Int { holding ? (table.log.last?.seat ?? table.turn) : table.turn }
   let totals: [Int], tips: Bool, canUndo: Bool, result: String
   let play: (Move?) -> Void, undo: () -> Void, deal: () -> Void
   @State private var selected: Tile?
   @State private var hint: Move?
   @GestureState private var drag: Lift?
   @Environment(\.accessibilityReduceMotion) private var reduce
-  private var mine: Bool { table.turn == 0 && !table.done }
+  private var mine: Bool { !holding && table.turn == 0 && !table.done }
   private var legal: [Move] { mine ? table.moves : [] }
   private var focus: Tile? { drag?.tile ?? selected ?? hint?.tile }
   private var status: String {
+    if holding, let step = table.log.last {
+      return table.names[step.seat] + " · " + (step.move?.tile.label ?? step.text)
+    }
     if table.done { return result }
     if !mine { return "Juega " + table.names[table.turn] }
     return "Tu turno"
@@ -202,11 +207,11 @@ struct PracticeBoard: View {
       let shift: CGFloat = small ? 33 : 42
       Rack(
         liftIndex: flight?.seat == i ? flight?.index : nil,
-        name: table.names[i], count: table.hands[i].count, active: table.turn == i && !table.done,
-        last: table.log.last?.seat == i,
+        name: table.names[i], count: table.hands[i].count, active: !holding && table.turn == i && !table.done,
+        last: holding && showingSeat == i,
         width: top ? min(266, w.width - 80) : min(155, w.height - 50)
       )
-      .opacity(table.done || mine || i == table.turn ? 1 : 0.65)
+      .opacity((table.done && !holding) || mine || i == showingSeat ? 1 : 0.65)
       .scaleEffect(small ? 0.76 : 1)
       .rotationEffect(.degrees(top ? 0 : right ? -90 : 90))
       .position(
@@ -224,7 +229,7 @@ struct PracticeBoard: View {
       Bone(
         a: nums[p.reversed ? 1 : 0], b: nums[p.reversed ? 0 : 1], size: item.unit,
         vertical: p.vertical,
-        ring: last == p.index && focus == nil ? MesaColor.gold : nil
+        ring: last == p.index && (holding || table.log.last?.seat == 0) && flight == nil && focus == nil ? MesaColor.gold : nil
       )
       .position(item.point)
       .transition(.identity)
@@ -302,8 +307,8 @@ struct PracticeBoard: View {
   private var controls: some View {
     VStack(spacing: 2) {
       HStack(spacing: 10) {
-        if !mine && !table.done {
-          let seat = table.seats[table.turn]
+        if holding || (!mine && !table.done) {
+          let seat = table.seats[showingSeat]
           let arrow = seat == .right ? "arrow.right.circle.fill"
             : seat == .left ? "arrow.left.circle.fill" : "arrow.up.circle.fill"
           HStack(spacing: 8) {
@@ -311,12 +316,12 @@ struct PracticeBoard: View {
             Text(status).lineLimit(1).minimumScaleFactor(0.68)
           }.font(.title3.bold()).foregroundStyle(MesaColor.night)
             .padding(.horizontal, 14).frame(height: 38)
-            .background(MesaColor.mint, in: Capsule())
+            .background(holding ? MesaColor.gold : MesaColor.mint, in: Capsule())
         } else {
           Text(status).font(.headline).lineLimit(1).minimumScaleFactor(0.66)
         }
         Spacer(minLength: 0)
-        if table.done {
+        if table.done && !holding {
           Button("Siguiente mano") {
             clear()
             deal()
@@ -403,7 +408,7 @@ struct PracticeBoard: View {
 // The projected table determines the exact landing angle and position,
 // including doubles, bends, and moves that rescale the rest of the chain.
 struct BotFlight: Identifiable {
-  static let duration = 0.82
+  static let duration = 1.25
   let id = UUID()
   let step: Int, seat: Int, index: Int, move: Move, landing: Table
   init(_ table: Table, _ move: Move) {
@@ -420,12 +425,17 @@ struct BotFlight: Identifiable {
 private struct SlidingBone: View {
   let flight: BotFlight, item: MapPiece, source: CGRect
   @State private var start = Date()
+  private func smooth(_ value: CGFloat) -> CGFloat {
+    let u = min(1, max(0, value))
+    return u * u * (3 - 2 * u)
+  }
   var body: some View {
     TimelineView(.animation) { clock in
       let t = CGFloat(min(1, max(0, clock.date.timeIntervalSince(start) / BotFlight.duration)))
-      let travel = t * t * (3 - 2 * t)
+      let pull = smooth(t / 0.32)
+      let travel = smooth((t - 0.23) / 0.77)
       let arc = sin(t * .pi)
-      let flip = min(1, t / 0.48)
+      let flip = smooth((t - 0.22) / 0.43)
       let seat = flight.landing.seats[flight.seat]
       let heading: CGFloat = seat == .right ? -90 : seat == .left ? 90 : 0
       let end: CGFloat = item.piece.vertical ? 0 : (heading == 90 ? 90 : -90)
@@ -434,8 +444,11 @@ private struct SlidingBone: View {
       let size = base + (item.unit - base) * travel + arc * 12
       let nums = flight.landing.line[item.piece.index]
       let swap = item.piece.reversed != (end == 90)
+      let lift = base * 3.4 * pull * (1 - travel)
       let x = source.midX + (item.point.x - source.midX) * travel
+        + (seat == .right ? -lift : seat == .left ? lift : 0)
       let y = source.midY + (item.point.y - source.midY) * travel
+        + (heading == 0 ? lift : 0)
       ZStack {
         if flip < 0.5 {
           TileBack(s: size)

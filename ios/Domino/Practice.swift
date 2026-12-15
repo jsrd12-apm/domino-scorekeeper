@@ -8,6 +8,7 @@ struct Practice: View {
       : "practica", Self.initialTraining())
   @Environment(\.scenePhase) private var phase
   @Environment(\.accessibilityReduceMotion) private var reduce
+  @State private var landedStep: Int?
   @State private var flight: BotFlight?
   @StateObject private var sound = TableSound()
   @State private var settings = false
@@ -22,13 +23,15 @@ struct Practice: View {
         if let t = saved.value.table {
           PracticeBoard(
             table: t, flight: playing && flight?.step == t.log.count ? flight : nil,
+            holding: landedStep == t.log.count,
             totals: [total(0, t), total(1, t)], tips: saved.value.tips,
             canUndo: saved.value.previous != nil, result: result(t), play: { play(t, $0) },
             undo: {
+              landedStep = nil
               saved.value.table = saved.value.previous
               saved.value.previous = nil
             },
-            deal: { saved.value.deal() }
+            deal: { landedStep = nil; saved.value.deal() }
           )
           .onAppear { atTable = true }.onDisappear { atTable = false }
           .toolbarBackground(MesaColor.night, for: .navigationBar)
@@ -36,9 +39,15 @@ struct Practice: View {
           .toolbarColorScheme(.dark, for: .navigationBar)
           .task(id: playing ? t.log.count : -1) {
             flight = nil
-            guard playing, t.turn != 0, !t.done else { return }
+            guard playing else { return }
+            if landedStep == t.log.count {
+              do { try await Task.sleep(for: .seconds(2)) } catch { return }
+              guard !Task.isCancelled, playing, saved.value.table?.log.count == t.log.count else { return }
+              landedStep = nil
+            }
+            guard t.turn != 0, !t.done else { return }
             let level = saved.value.levels[t.turn]
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
             guard !Task.isCancelled else { return }
             let move = await Task.detached { t.choose(level) }.value
             guard !Task.isCancelled, playing, saved.value.table?.log.count == t.log.count,
@@ -56,6 +65,7 @@ struct Practice: View {
               else { return }
               flight = nil
             }
+            landedStep = t.log.count + 1
             saved.value.table?.play(move)
             if move != nil { sound.strike() }
           }
@@ -68,7 +78,7 @@ struct Practice: View {
             "¿Salir de la mesa y reiniciar el marcador?", isPresented: $exit,
             titleVisibility: .visible
           ) {
-            Button("Salir", role: .destructive) { saved.value.leave() }
+            Button("Salir", role: .destructive) { landedStep = nil; saved.value.leave() }
           }
         } else {
           config

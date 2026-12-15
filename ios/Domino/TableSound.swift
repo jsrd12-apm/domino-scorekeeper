@@ -4,7 +4,8 @@ import SwiftUI
 // A local, synthesized double impact. Ambient respects Silent Mode and mixes
 // with music, including during the in-settings sound preview.
 @MainActor final class TableSound: ObservableObject {
-  private var player: AVAudioPlayer?
+  private var players = [AVAudioPlayer]()
+  private var index = 0
   private let defaults: UserDefaults
   @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "practice.tapEnabled") } }
   @Published var volume: Double { didSet { defaults.set(volume, forKey: "practice.tapVolume") } }
@@ -20,20 +21,24 @@ import SwiftUI
 
   func strike() {
     guard enabled && volume > 0 else { return }
-    if player == nil {
-      guard let url = Bundle.main.url(forResource: "WoodTap", withExtension: "wav") else {
-        unavailable = true
-        return
-      }
+    if players.isEmpty {
       do {
         try AVAudioSession.sharedInstance().setCategory(.ambient)
-        player = try AVAudioPlayer(contentsOf: url)
+        players = try ["WoodTap", "WoodTap2", "WoodTap3"].map { name in
+          guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else {
+            throw CocoaError(.fileNoSuchFile)
+          }
+          let tap = try AVAudioPlayer(contentsOf: url)
+          tap.prepareToPlay()
+          return tap
+        }
       } catch {
         unavailable = true
         return
       }
     }
-    guard let player else { return }
+    let player = players[index]
+    index = (index + 1) % players.count
     player.currentTime = 0
     player.volume = Float(volume)
     unavailable = !player.play()

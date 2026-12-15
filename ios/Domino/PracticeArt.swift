@@ -72,7 +72,7 @@ struct Bone: View {
       }
       if let ring {
         shape.inset(by: -2).stroke(ring, lineWidth: 2.8)
-          .shadow(color: ring.opacity(0.55), radius: 4)
+          .shadow(color: ring.opacity(0.94), radius: 6)
       }
     }.frame(width: width, height: height)
   }
@@ -92,33 +92,11 @@ struct Rail: View {
           ], startPoint: .topLeading, endPoint: .bottomTrailing))
       wood.strokeBorder(.white.opacity(0.3), lineWidth: 1)
       wood.inset(by: 3).stroke(.black.opacity(0.25), lineWidth: 1)
-      rim.fill(
-        RadialGradient(
-          colors: [
-            Color(red: 0.08, green: 0.43, blue: 0.335), MesaColor.felt,
-            Color(red: 0.015, green: 0.20, blue: 0.16),
-          ], center: .center, startRadius: 5, endRadius: 290)
-      )
-      .overlay {
-        Canvas { ctx, size in
-          var pattern = Path()
-          for j in 0..<Int(size.height / 3) {
-            for i in 0..<Int(size.width / 4) {
-              let x = CGFloat(i * 4 + (j % 2) * 2)
-              let y = CGFloat(j * 3)
-              pattern.move(to: CGPoint(x: x, y: y))
-              pattern.addLine(to: CGPoint(x: x + 1.4, y: y + 1))
-            }
-          }
-          ctx.stroke(pattern, with: .color(.white.opacity(0.066)), lineWidth: 0.65)
-        }.clipShape(rim)
-      }
-      .overlay(rim.strokeBorder(.black.opacity(0.53), lineWidth: 2))
-      .overlay(
-        rim.inset(by: 5).stroke(
-          .white.opacity(0.19), style: StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-      )
-      .padding(7)
+      Image("Walnut").resizable()
+        .clipShape(rim)
+        .overlay(rim.strokeBorder(.black.opacity(0.6), lineWidth: 2))
+        .overlay(rim.inset(by: 3).stroke(.orange.opacity(0.6), lineWidth: 1))
+        .padding(7)
     }.allowsHitTesting(false)
   }
 }
@@ -129,6 +107,7 @@ struct Rack: View {
   var body: some View {
     let s = min(17, (width - CGFloat(max(0, count - 1)) * 2) / CGFloat(max(1, count)))
     let color = active ? MesaColor.mint : (last ? MesaColor.gold : .white)
+    let lit = active || last
     VStack(spacing: 5) {
       HStack(spacing: 5) {
         if active { Image(systemName: "arrowtriangle.down.fill").font(.caption2) }
@@ -136,9 +115,9 @@ struct Rack: View {
         Text("\(count)").font(.system(size: 12, weight: .bold, design: .rounded))
           .foregroundStyle(MesaColor.night).frame(minWidth: 19, minHeight: 18)
           .background(color, in: Capsule())
-      }.foregroundStyle(active ? MesaColor.night : color)
+      }.foregroundStyle(lit ? MesaColor.night : color)
         .padding(.horizontal, 6).padding(.vertical, 2)
-        .background(active ? MesaColor.mint : Color.clear, in: Capsule())
+        .background(lit ? color : Color.black.opacity(0.5), in: Capsule())
       HStack(spacing: 2) {
         ForEach(0..<count, id: \.self) { k in
           let lifting = liftIndex == k
@@ -148,18 +127,18 @@ struct Rack: View {
         }
       }
       .background {
-        if active {
-          RoundedRectangle(cornerRadius: 7).fill(MesaColor.mint.opacity(0.46)).padding(-4)
+        if lit && count > 0 {
+          RoundedRectangle(cornerRadius: 7).fill(color.opacity(0.46)).padding(-4)
         }
       }
       .overlay {
-        if active {
-          RoundedRectangle(cornerRadius: 7).strokeBorder(MesaColor.mint, lineWidth: 3).padding(-5)
-            .shadow(color: MesaColor.mint.opacity(0.85), radius: 5)
+        if lit && count > 0 {
+          RoundedRectangle(cornerRadius: 7).strokeBorder(color, lineWidth: 3).padding(-5)
+            .shadow(color: color.opacity(0.95), radius: 6)
         }
       }
     }.frame(width: width).accessibilityElement(children: .ignore)
-      .accessibilityLabel("\(name), \(count) fichas" + (active ? ", juega" : ""))
+      .accessibilityLabel("\(name), \(count) fichas" + (active ? ", juega" : last ? ", última jugada" : ""))
   }
 }
 
