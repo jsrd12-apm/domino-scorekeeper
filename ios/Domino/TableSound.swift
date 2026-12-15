@@ -1,11 +1,11 @@
 import AVFoundation
 import SwiftUI
 
-// A local, synthesized double impact. Ambient respects Silent Mode and mixes
+// Six recorded wood strikes (original and crisp). Ambient respects Silent Mode and mixes
 // with music, including during the in-settings sound preview.
 @MainActor final class TableSound: ObservableObject {
   private var players = [AVAudioPlayer]()
-  private var index = 0
+  private var lastIndex: Int?
   private let defaults: UserDefaults
   @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "practice.tapEnabled") } }
   @Published var volume: Double { didSet { defaults.set(volume, forKey: "practice.tapVolume") } }
@@ -24,7 +24,8 @@ import SwiftUI
     if players.isEmpty {
       do {
         try AVAudioSession.sharedInstance().setCategory(.ambient)
-        players = try ["WoodTap", "WoodTap2", "WoodTap3"].map { name in
+        players = try ["domino_reference_1", "domino_reference_2", "domino_reference_3",
+                       "domino_crisp_1", "domino_crisp_2", "domino_crisp_3"].map { name in
           guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else {
             throw CocoaError(.fileNoSuchFile)
           }
@@ -37,8 +38,9 @@ import SwiftUI
         return
       }
     }
+    guard let index = players.indices.filter({ $0 != lastIndex }).randomElement() else { return }
+    lastIndex = index
     let player = players[index]
-    index = (index + 1) % players.count
     player.currentTime = 0
     player.volume = Float(volume)
     unavailable = !player.play()
