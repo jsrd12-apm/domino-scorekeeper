@@ -113,8 +113,7 @@ struct Paper: View {
         }.frame(minHeight: 44)
       }.padding(.horizontal).background(paper).navigationBarTitleDisplayMode(.inline)
         .toolbar {
-          ToolbarItem(placement: .topBarLeading) { Text("Dominó").font(.title2.bold()) }
-          ToolbarItem(placement: .principal) { Text("A \(g.rules.target)").bold() }
+          ToolbarItem(placement: .principal) { Text("Dominó · A \(g.rules.target)").bold() }
           ToolbarItem(placement: .topBarTrailing) {
             Menu {
               Button("Editar equipos", systemImage: "pencil") { teams = true }

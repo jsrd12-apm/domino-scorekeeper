@@ -58,3 +58,22 @@ func checkBook() throws {
   print("Score, recovery, bonuses, correction, history and series passed")
 }
 try checkBook()
+for mode in 0...2 {
+  for trial in 0..<40 {
+    var t = Table(mode == 0 ? 4 : 2, mode == 2)
+    var steps = 0
+    while !t.done {
+      let m = t.choose(trial < 5 ? trial : trial % 3)
+      assert(m == nil ? t.moves.isEmpty : t.moves.contains(m!))
+      t.play(m)
+      steps += 1
+      assert(steps < 150)
+      let tiles = t.hands.flatMap { $0 } + t.stock + t.line.map { Tile($0[0], $0[1]) }
+      assert(tiles.count == 28 && Set(tiles).count == 28)
+      for k in 1..<t.line.count { assert(t.line[k - 1][1] == t.line[k][0]) }
+    }
+    assert(t.passed == t.count || t.hands.contains(where: { $0.isEmpty }))
+    if let side = t.winner { assert(t.award == t.pips(1 - side)) }
+  }
+}
+print("120 practice deals passed")
