@@ -3,11 +3,28 @@ import Foundation
 struct Rules: Codable, Equatable {
   var target = 200, best = 1, paso = 25, extra = 10
   var strict = true
+  var corridoEnabled = true, salidaEnabled = true
+  var hasPasses: Bool { corridoEnabled || salidaEnabled }
   var required: Int { best / 2 + 1 }
+}
+// Build 1 saved both awards as mandatory. Keep those scores unchanged.
+extension Rules {
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    target = try c.decode(Int.self, forKey: .target)
+    best = try c.decode(Int.self, forKey: .best)
+    paso = try c.decode(Int.self, forKey: .paso)
+    extra = try c.decode(Int.self, forKey: .extra)
+    strict = try c.decode(Bool.self, forKey: .strict)
+    corridoEnabled = try c.decodeIfPresent(Bool.self, forKey: .corridoEnabled) ?? true
+    salidaEnabled = try c.decodeIfPresent(Bool.self, forKey: .salidaEnabled) ?? true
+  }
 }
 struct Hand: Codable, Equatable {
   var side = 0, points = "", pasos = [0, 0], extras = [0, 0]
-  func bonus(_ i: Int, _ r: Rules) -> Int { pasos[i] * r.paso + extras[i] * r.extra }
+  func bonus(_ i: Int, _ r: Rules) -> Int {
+    (r.corridoEnabled ? pasos[i] * r.paso : 0) + (r.salidaEnabled ? extras[i] * r.extra : 0)
+  }
   func base(_ i: Int) -> Int { i == side ? Int(points) ?? 0 : 0 }
   func value(_ i: Int, _ r: Rules) -> Int { base(i) + bonus(i, r) }
   func label(_ i: Int, _ r: Rules) -> String {
@@ -44,10 +61,12 @@ struct Book: Codable {
     }
     for i in 0...1 where editing == nil && game.rules.strict && h.bonus(i, game.rules) > 0 {
       if game.score(i) + h.bonus(i, game.rules) > game.rules.target {
-        return "El bono supera la meta de \(game.names[i])"
+        return "El pase supera la meta de \(game.names[i])"
       }
     }
-    if h.value(0, game.rules) + h.value(1, game.rules) == 0 { return "Anota puntos o un bono" }
+    if h.value(0, game.rules) + h.value(1, game.rules) == 0 {
+      return "Anota puntos" + (game.rules.hasPasses ? " o un pase" : "")
+    }
     return nil
   }
   mutating func commit() {

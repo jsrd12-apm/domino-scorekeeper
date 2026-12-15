@@ -18,15 +18,21 @@ struct Entry: View {
               .largeTitle.bold()
             ).multilineTextAlignment(.center)
           }
-          ForEach(0..<2, id: \.self) { i in
-            Section(b.game.names[i]) {
-              Stepper(
-                "Corrido +\(b.game.rules.paso) × \(h.wrappedValue.pasos[i])", value: h.pasos[i],
-                in: 0...20)
-              Stepper(
-                "Bono +\(b.game.rules.extra) × \(h.wrappedValue.extras[i])", value: h.extras[i],
-                in: 0...20)
-            }.foregroundStyle(ink[i])
+          if b.game.rules.hasPasses {
+            ForEach(0..<2, id: \.self) { i in
+              Section(b.game.names[i]) {
+                if b.game.rules.salidaEnabled {
+                  Stepper(
+                    "Pase de salida +\(b.game.rules.extra) × \(h.wrappedValue.extras[i])",
+                    value: h.extras[i], in: 0...20)
+                }
+                if b.game.rules.corridoEnabled {
+                  Stepper(
+                    "Paso corrido +\(b.game.rules.paso) × \(h.wrappedValue.pasos[i])",
+                    value: h.pasos[i], in: 0...20)
+                }
+              }.foregroundStyle(ink[i])
+            }
           }
           if b.editing != nil {
             Button("Eliminar jugada", role: .destructive) {
@@ -119,9 +125,11 @@ struct Setup: View {
             ForEach([3, 5, 7, 9], id: \.self) { Text("Mejor de \($0)").tag($0) }
           }
         }
-        Stepper("Paso Corrido · \(r.paso)", value: $r.paso, in: 5...100)
-        Stepper("Bono · \(r.extra)", value: $r.extra, in: 1...50)
-        Toggle("Limitar bonos a la meta", isOn: $r.strict)
+        Section("Pases permitidos") {
+          passRule("Pase de salida", $r.salidaEnabled, $r.extra, 1...50)
+          passRule("Paso corrido", $r.corridoEnabled, $r.paso, 5...100)
+          if r.hasPasses { Toggle("Limitar los pases a la meta", isOn: $r.strict) }
+        }
         Button("Empezar") {
           if b.game.rotation != nil || (!b.game.hands.isEmpty && b.game.winner == nil)
             || b.draft != nil
@@ -139,6 +147,26 @@ struct Setup: View {
           "Se perderán la partida sin terminar y el progreso de la serie.", isPresented: $confirm,
           titleVisibility: .visible
         ) { Button("Empezar de nuevo", role: .destructive) { start() } }
+    }
+  }
+  @ViewBuilder
+  func passRule(
+    _ title: String, _ enabled: Binding<Bool>, _ points: Binding<Int>, _ range: ClosedRange<Int>
+  ) -> some View {
+    Button {
+      enabled.wrappedValue.toggle()
+    } label: {
+      HStack {
+        Image(systemName: enabled.wrappedValue ? "checkmark.square.fill" : "square")
+          .font(.title2).foregroundStyle(enabled.wrappedValue ? Color.accentColor : .secondary)
+        Text(title).foregroundStyle(.primary)
+        Spacer()
+      }.contentShape(Rectangle())
+    }.buttonStyle(.plain).accessibilityLabel(title)
+      .accessibilityValue(enabled.wrappedValue ? "Sí" : "No")
+    if enabled.wrappedValue {
+      Stepper("\(points.wrappedValue) puntos", value: points, in: range)
+        .padding(.leading, 32).accessibilityLabel("Puntos de " + title)
     }
   }
   func start() {

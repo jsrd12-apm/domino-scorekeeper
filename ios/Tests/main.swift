@@ -87,3 +87,31 @@ for partner in ["B", "C", "D"] {
 }
 assert(cup.standings(r.id).first?.wins == 3 && cup.game.rotation?.id != r.id)
 print("Three pairings and rankings passed")
+
+func checkPasses() throws {
+  let old = Data(#"{"target":200,"best":3,"paso":25,"extra":10,"strict":true}"#.utf8)
+  let original = try JSONDecoder().decode(Rules.self, from: old)
+  let h = Hand(points: "9", pasos: [1, 2], extras: [2, 1])
+  assert(h.value(0, original) == 54 && h.value(1, original) == 60)
+  for salida in [false, true] {
+    for corrido in [false, true] {
+      var b = Book()
+      b.game.rules = original
+      b.game.rules.salidaEnabled = salida
+      b.game.rules.corridoEnabled = corrido
+      b.draft = h
+      b.commit()
+      b = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(b))
+      assert(b.game.score(0) == 9 + (salida ? 20 : 0) + (corrido ? 25 : 0))
+      assert(b.game.score(1) == (salida ? 10 : 0) + (corrido ? 50 : 0))
+      b.game.forced = 0
+      b.next()
+      assert(b.game.rules.salidaEnabled == salida && b.game.rules.corridoEnabled == corrido)
+      assert(b.game.rules.hasPasses == (salida || corrido))
+      assert((b.issue(Hand(extras: [1, 0])) == nil) == salida)
+      assert((b.issue(Hand(pasos: [1, 0])) == nil) == corrido)
+    }
+  }
+  print("Legacy scores and all four pass settings passed")
+}
+try checkPasses()

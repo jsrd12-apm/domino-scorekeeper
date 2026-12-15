@@ -117,10 +117,12 @@ struct Paper: View {
           Button("Continuar corrección") { entry = true }
         }
         HStack {
-          Button("Bonos", systemImage: "gift") {
-            b.begin(0)
-            entry = true
-          }.disabled(g.winner != nil || b.draft != nil)
+          if g.rules.hasPasses {
+            Button("Pases", systemImage: "plus.circle") {
+              b.begin(0)
+              entry = true
+            }.disabled(g.winner != nil || b.draft != nil)
+          }
           Spacer()
           Button("Deshacer", systemImage: "arrow.uturn.backward") { undo = true }.disabled(
             (g.hands.isEmpty && g.forced == nil) || b.draft != nil)
