@@ -20,56 +20,61 @@ struct Training: Codable {
   }
 }
 struct Practice: View {
+  @Binding var atTable: Bool
   @StateObject var saved = Saved(
     CommandLine.arguments.contains("-testDomino")
       ? "test-practica" + (UUID(uuidString: CommandLine.arguments.last ?? "") ?? UUID()).uuidString
-      : "practica", Training())
-  @State var hint = ""
+      : "practica", Self.initialTraining())
+  @Environment(\.scenePhase) private var phase
   @State var exit = false
   @State var review = false
-  @State var sideTile: Tile?
+  @State private var visible = false
   let levels = ["Principiante", "Intermedio", "Avanzado", "Experto", "Maestro"]
+  var playing: Bool { visible && !review && !exit && phase == .active }
   var body: some View {
     NavigationStack {
       Group {
         if let t = saved.value.table {
-          board(t)
-            .task(id: t.log.count) {
-              guard t.turn != 0 && !t.done else { return }
-              let level = saved.value.levels[t.turn]
-              try? await Task.sleep(for: .milliseconds(500))
-              guard !Task.isCancelled else { return }
-              let move = await Task.detached { t.choose(level) }.value
-              guard !Task.isCancelled, saved.value.table?.log.count == t.log.count else { return }
-              saved.value.table?.play(move)
-            }
-            .toolbar {
-              ToolbarItem(placement: .topBarLeading) { Button("Salir") { exit = true } }
-              ToolbarItem(placement: .topBarTrailing) { Button("Repasar") { review = true } }
-            }
-            .sheet(isPresented: $review) { Review(table: t) }
-            .confirmationDialog(
-              "¿Salir de la mesa y reiniciar el marcador?", isPresented: $exit,
-              titleVisibility: .visible
-            ) {
-              Button("Salir", role: .destructive) {
-                hint = ""
-                saved.value.leave()
-              }
-            }
-            .confirmationDialog(
-              "Elige extremo",
-              isPresented: Binding(get: { sideTile != nil }, set: { if !$0 { sideTile = nil } }),
-              titleVisibility: .visible
-            ) {
-              ForEach(t.moves.filter { $0.tile == sideTile }, id: \.left) { m in
-                Button(m.left ? "Izquierda" : "Derecha") { play(t, m) }
-              }
-            }
+          PracticeBoard(
+            table: t, totals: [total(0, t), total(1, t)], tips: saved.value.tips,
+            canUndo: saved.value.previous != nil, result: result(t), play: { play(t, $0) },
+            undo: {
+              saved.value.table = saved.value.previous
+              saved.value.previous = nil
+            },
+            deal: { saved.value.deal() }
+          )
+          .onAppear { atTable = true }.onDisappear { atTable = false }
+          .toolbarBackground(MesaColor.night, for: .navigationBar)
+          .toolbarBackground(.visible, for: .navigationBar)
+          .toolbarColorScheme(.dark, for: .navigationBar)
+          .task(id: playing ? t.log.count : -1) {
+            guard playing, t.turn != 0, !t.done else { return }
+            let level = saved.value.levels[t.turn]
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard !Task.isCancelled else { return }
+            let move = await Task.detached { t.choose(level) }.value
+            guard !Task.isCancelled, playing, saved.value.table?.log.count == t.log.count,
+              saved.value.table?.turn == t.turn
+            else { return }
+            saved.value.table?.play(move)
+          }
+          .toolbar {
+            ToolbarItem(placement: .topBarLeading) { Button("Salir") { exit = true } }
+            ToolbarItem(placement: .topBarTrailing) { Button("Repasar") { review = true } }
+          }
+          .sheet(isPresented: $review) { Review(table: t) }
+          .confirmationDialog(
+            "¿Salir de la mesa y reiniciar el marcador?", isPresented: $exit,
+            titleVisibility: .visible
+          ) {
+            Button("Salir", role: .destructive) { saved.value.leave() }
+          }
         } else {
           config
         }
       }.navigationTitle("Práctica").navigationBarTitleDisplayMode(.inline)
+        .onAppear { visible = true }.onDisappear { visible = false }
         .safeAreaInset(edge: .top) {
           if saved.error { Text("Error de almacenamiento").foregroundStyle(.red) }
         }
@@ -124,107 +129,14 @@ struct Practice: View {
     return "Empate"
   }
   func total(_ i: Int, _ t: Table) -> Int { saved.value.totals[i] + (t.winner == i ? t.award : 0) }
-  func board(_ t: Table) -> some View {
-    ScrollView {
-      VStack(spacing: 14) {
-        Text("Nosotros  \(total(0,t))     ·     \(total(1,t))  Ellos").font(.title3.bold())
-        HStack {
-          ForEach(1..<t.count, id: \.self) { i in
-            VStack {
-              Text(t.names[i])
-              Text("\(t.hands[i].count) fichas").bold()
-            }.font(.subheadline).frame(maxWidth: .infinity).padding(.vertical, 8).background(
-              t.turn == i && !t.done ? .white.opacity(0.25) : .clear,
-              in: RoundedRectangle(cornerRadius: 10))
-          }
-        }
-        if t.line.isEmpty {
-          Text("Salida").frame(height: 90)
-        } else {
-          Text("← \(t.ends[0])   Extremos   \(t.ends[1]) →").bold()
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 61), spacing: 2)], spacing: 5) {
-            ForEach(t.line.indices, id: \.self) { i in
-              Bone(a: t.line[i][0], b: t.line[i][1], size: 29)
-            }
-          }
-        }
-        if t.draw { Text("Pozo · \(t.stock.count)").font(.caption) }
-        if let last = t.log.last { Text(t.names[last.seat] + " · " + last.text).font(.callout) }
-        Text(t.done ? result(t) : (t.turn == 0 ? "Tu turno" : "Juega " + t.names[t.turn])).font(
-          .title2.bold())
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 45), spacing: 5)]) {
-          ForEach(t.hands[0], id: \.self) { tile in
-            let choices = t.turn == 0 ? t.moves.filter { $0.tile == tile } : []
-            Button {
-              if choices.count == 2 { sideTile = tile } else if let m = choices.first { play(t, m) }
-            } label: {
-              Bone(a: tile.a, b: tile.b, size: 39, vertical: true)
-            }
-            .accessibilityLabel("Ficha \(tile.a) y \(tile.b)")
-            .disabled(choices.isEmpty).opacity(choices.isEmpty && !t.done ? 0.55 : 1)
-          }
-        }
-        if t.done {
-          Button("Siguiente mano") {
-            hint = ""
-            saved.value.deal()
-          }.buttonStyle(.borderedProminent)
-        } else {
-          if !hint.isEmpty { Text(hint).font(.callout.bold()).foregroundStyle(.yellow) }
-          HStack {
-            if t.turn == 0 && t.moves.isEmpty {
-              Button(t.canDraw ? "Robar" : "Pasar") { play(t, nil) }.buttonStyle(.borderedProminent)
-            }
-            if saved.value.tips && t.turn == 0 && !t.moves.isEmpty {
-              Button("Ver pista") {
-                if let m = t.choose(2) { hint = m.label + " · " + t.explain(m) }
-              }
-            }
-            if saved.value.previous != nil {
-              Button("Deshacer") {
-                saved.value.table = saved.value.previous
-                saved.value.previous = nil
-                hint = ""
-              }
-            }
-          }.buttonStyle(.bordered).tint(.white)
-        }
-      }.padding().frame(maxWidth: .infinity)
-    }.foregroundStyle(.white).background(Color(red: 0.025, green: 0.29, blue: 0.21))
-  }
   func play(_ t: Table, _ m: Move?) {
-    guard t.turn == 0 else { return }
+    guard t.turn == 0, !t.done, saved.value.table?.log.count == t.log.count else { return }
     saved.value.previous = t
     var tip: String?
     if let m, t.moves.count > 1, let pick = t.choose(2) {
       tip = (pick == m ? "Coincide · " : "Alternativa · ") + pick.label + " " + t.explain(pick)
     }
     saved.value.table?.play(m, tip: tip)
-    hint = ""
-  }
-}
-struct Bone: View {
-  let a: Int, b: Int, size: CGFloat
-  var vertical = false
-  var body: some View {
-    let layout =
-      vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-    layout {
-      half(a)
-      Rectangle().fill(.brown).frame(width: vertical ? size : 1, height: vertical ? 1 : size)
-      half(b)
-    }.background(paper, in: RoundedRectangle(cornerRadius: 5)).shadow(radius: 2, y: 1)
-  }
-  func half(_ n: Int) -> some View {
-    let dots = [
-      [Int](), [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8],
-    ]
-    return ZStack {
-      ForEach(dots[n], id: \.self) { k in
-        Circle().fill(.black).frame(width: size * 0.18, height: size * 0.18).offset(
-          x: CGFloat(k % 3 - 1) * size * 0.28, y: CGFloat(k / 3 - 1) * size * 0.28)
-      }
-    }.frame(width: size, height: size)
   }
 }
 struct Review: View {
@@ -246,3 +158,41 @@ struct Review: View {
     }
   }
 }
+
+extension Practice {
+  static func initialTraining() -> Training {
+    #if DEBUG
+      if CommandLine.arguments.contains("-testDomino")
+        && CommandLine.arguments.contains("-bothEnds")
+      {
+        return Training.fixture()
+      }
+    #endif
+    return Training()
+  }
+}
+#if DEBUG
+  // Stable two-end position for the UI tests. Reconstruct a legal eight-move
+  // opening through the engine, keeping the same tile counts as an actual game.
+  extension Training {
+    static func fixture() -> Training {
+      var game = Training()
+      var t = Table(4, false)
+      let moves = [
+        Move(tile: Tile(6, 6), left: false), Move(tile: Tile(3, 6), left: true),
+        Move(tile: Tile(2, 3), left: true), Move(tile: Tile(4, 6), left: false),
+        Move(tile: Tile(4, 4), left: false), Move(tile: Tile(1, 4), left: false),
+        Move(tile: Tile(1, 5), left: false), Move(tile: Tile(5, 5), left: false),
+      ]
+      let hand = [Tile(0, 2), Tile(1, 1), Tile(2, 5), Tile(0, 3), Tile(3, 4)]
+      let rest = Tile.all.filter { !hand.contains($0) && !moves.map(\.tile).contains($0) }
+      t.hands = [hand] + (0..<3).map { Array(rest.dropFirst(5 * $0).prefix(5)) }
+      for (i, m) in moves.enumerated() { t.hands[i % 4].append(m.tile) }
+      t.turn = 0
+      for m in moves { t.play(m) }
+      game.table = t
+      game.totals = [48, 32]
+      return game
+    }
+  }
+#endif

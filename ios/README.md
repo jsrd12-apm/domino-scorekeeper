@@ -8,11 +8,15 @@ Tap a column or Anotar to score. Names are optional. Tap a team heading to renam
 
 Choose Nueva partida o serie for a single game, best of 3, 5, 7 or 9, or a three-game four-person rotation. The tournament fixes the roster for its duration. Each player pairs with each other player once. Historial groups players by trimmed, case-insensitive name, so use distinct names. Standings sort by wins, point differential and name.
 
+Nueva partida o serie has independent checkmarks for Pase de salida and Paso corrido. Unchecking either hides its value and scoring controls and excludes it from totals. Both start enabled for older scorecards. The point values and selections carry through the series.
+
 Local JSON files are independent of the web app. There is no automatic migration, cloud sync or photo counting.
 
 ## Practice rules
 
 Double six, seven tiles each. Two seats with draw or block, or four seats with opposite partners. The highest dealt double starts. Without doubles, use a highest pip tile. A blocked hand compares side pip totals and awards the lower side its opponents' remaining pips. A tie scores zero. No automatic special bonuses. Scores accumulate until leaving the table. These are practice defaults, separate from house rules on the paper ledger.
+
+Práctica uses a top-down table. Other seats show tile backs and counts. Gold identifies the last play and mint shows playable tiles. Bots wait two seconds before each action, pausing during review or when practice is inactive. Tap a playable tile to play it, or choose an illuminated end if both fit. Dragging directly to an end also works. Ver pista marks the suggested tile and end in gold and explains the move. Doubles cross the run, except that a double at a corner can start a parallel branch.
 
 Levels use random legal moves, high pips, strategic weights, then 12 or 48 sampled deals per decision. Sampling uses the acting hand, public chain, passes and remaining counts. It is approximate and does not guarantee stronger play on each deal. Hints and reviews use strategic weights. Repasar lists moves and alternatives. Practice saves separately, with one-step undo before the hand ends.
 

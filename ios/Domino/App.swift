@@ -26,6 +26,7 @@ final class Saved<T: Codable>: ObservableObject {
   }
 }
 @main struct DominoApp: App {
+  @State private var atTable = false
   @StateObject var book = Saved(
     CommandLine.arguments.contains("-testDomino")
       ? "test-planilla" + (UUID(uuidString: CommandLine.arguments.last ?? "") ?? UUID()).uuidString
@@ -34,12 +35,12 @@ final class Saved<T: Codable>: ObservableObject {
     WindowGroup {
       TabView {
         Paper(b: $book.value).tabItem { Label("Planilla", systemImage: "square.and.pencil") }
-        Practice().tabItem { Label("Práctica", systemImage: "gamecontroller") }
+        Practice(atTable: $atTable).tabItem { Label("Práctica", systemImage: "gamecontroller") }
         Records(b: book.value).tabItem { Label("Historial", systemImage: "clock") }
       }.safeAreaInset(edge: .top) {
         if book.error { Text("No se pudo guardar o leer la planilla.").foregroundStyle(.red) }
       }
-      .preferredColorScheme(.light)
+      .preferredColorScheme(atTable ? .dark : .light)
     }
   }
 }

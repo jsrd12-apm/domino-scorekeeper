@@ -1,0 +1,379 @@
+import SwiftUI
+
+private struct MapPiece: Identifiable {
+  let id: Tile, point: CGPoint, unit: CGFloat, piece: ChainLayout.Piece
+}
+
+// All hit targets, drag previews and tiles use the same table coordinates.
+private struct BoardMap {
+  let wood: CGRect, tray: CGRect, actions: CGRect
+  let pieces: [MapPiece], ends: [CGPoint], columns: Int, unit: CGFloat
+  init(_ t: Table, _ size: CGSize) {
+    let w = size.width
+    let h = size.height
+    let horizontal = w > h * 1.35
+    let n = max(1, t.hands[0].count)
+    let cols = horizontal ? (n > 12 ? 7 : 4) : 7
+    columns = cols
+    let rows = ceil(CGFloat(n) / CGFloat(cols))
+    let side = horizontal ? min(300, w * 0.4) : w
+    let handHeight = min(horizontal ? h - 104 : h * 0.30, rows * 95 + 10)
+    unit = max(12, min(40, (side - 24) / CGFloat(cols) - 9, (handHeight - 10) / rows / 2 - 6))
+    let hand = CGRect(x: w - side, y: h - handHeight, width: side, height: handHeight)
+    tray = hand
+    actions = CGRect(x: hand.minX, y: hand.minY - 94, width: side, height: 94)
+    let frame = CGRect(
+      x: 6, y: 4, width: (horizontal ? w - side : w) - 12,
+      height: (horizontal ? h : hand.minY - 94) - 8)
+    wood = frame
+    let inset: CGFloat = t.count == 4 ? (frame.height < 240 ? 54 : 69) : 14
+    let area = CGRect(
+      x: frame.minX + inset, y: frame.minY + (frame.height < 240 ? 51 : 74),
+      width: max(96, frame.width - 2 * inset),
+      height: max(70, frame.height - (frame.height < 240 ? 89 : 124)))
+    guard !t.line.isEmpty else {
+      pieces = []
+      ends = [CGPoint(x: area.midX, y: area.midY)]
+      return
+    }
+    let radius: CGFloat = max(3.5, min(13, floor(area.width / (horizontal ? 40 : 68)) + 0.5))
+    let chain = ChainLayout(t, radius: radius)
+    let b = chain.bounds
+    // Include the two touch targets in the fitted rectangle, even when the
+    // current end is the tile at the bend. Leave the hit area unscaled.
+    func extent(_ u: CGFloat) -> CGRect {
+      var rect = b.applying(CGAffineTransform(scaleX: u, y: u))
+      for i in chain.tips.indices {
+        let tip = chain.tips[i]
+        let dir = chain.directions[i]
+        let x = tip.x * u + dir.x * 22
+        let y = tip.y * u + dir.y * 22
+        rect = rect.union(CGRect(x: x - 22, y: y - 22, width: 44, height: 44))
+      }
+      return rect
+    }
+    var u: CGFloat = 0
+    var high: CGFloat = 36
+    for _ in 0..<12 {
+      let mid = (u + high) / 2
+      let rect = extent(mid)
+      if rect.width <= area.width && rect.height <= area.height { u = mid } else { high = mid }
+    }
+    let box = extent(u)
+    func point(_ pos: CGPoint) -> CGPoint {
+      CGPoint(x: area.midX + u * pos.x - box.midX, y: area.midY + u * pos.y - box.midY)
+    }
+    pieces = chain.pieces.map { p in
+      let pair = t.line[p.index]
+      return MapPiece(id: Tile(pair[0], pair[1]), point: point(p.center), unit: u * 0.94, piece: p)
+    }
+    ends = chain.tips.indices.map { i in
+      let p = point(chain.tips[i])
+      return CGPoint(x: p.x + chain.directions[i].x * 22, y: p.y + chain.directions[i].y * 22)
+    }
+  }
+  func handPoint(_ i: Int, count: Int) -> CGPoint {
+    let row = i / columns
+    let col = i % columns
+    let rowCount = min(columns, count - row * columns)
+    let dy = CGFloat(row) - floor(CGFloat(count - 1) / CGFloat(columns)) * 0.5
+    let dx = CGFloat(col) - CGFloat(rowCount - 1) * 0.5
+    return CGPoint(x: tray.midX + dx * (unit + 9), y: tray.midY + dy * (2 * unit + 12))
+  }
+}
+
+private struct Lift {
+  let tile: Tile, point: CGPoint
+}
+
+struct PracticeBoard: View {
+  let table: Table, totals: [Int], tips: Bool, canUndo: Bool, result: String
+  let play: (Move?) -> Void, undo: () -> Void, deal: () -> Void
+  @State private var selected: Tile?
+  @State private var hint: Move?
+  @GestureState private var drag: Lift?
+  @Environment(\.accessibilityReduceMotion) private var reduce
+  private var mine: Bool { table.turn == 0 && !table.done }
+  private var legal: [Move] { mine ? table.moves : [] }
+  private var focus: Tile? { drag?.tile ?? selected ?? hint?.tile }
+  private var status: String {
+    if table.done { return result }
+    if !mine { return "Juega " + table.names[table.turn] }
+    return "Tu turno"
+  }
+  private var guidance: String {
+    if let hint, focus == hint.tile { return hint.tile.label + " · " + table.explain(hint) }
+    if selected != nil || drag != nil {
+      return table.line.isEmpty
+        ? "Coloca la ficha en el centro" : "Toca un extremo o arrastra la ficha"
+    }
+    if mine && legal.isEmpty {
+      return table.canDraw ? "Sin jugada · Roba del pozo" : "Sin jugada · Pasa el turno"
+    }
+    return ""
+  }
+  private func clear() {
+    selected = nil
+    hint = nil
+  }
+  private func choose(_ tile: Tile) {
+    let moves = legal.filter { $0.tile == tile }
+    guard !moves.isEmpty else { return }
+    if moves.count == 1 {
+      clear()
+      play(moves[0])
+      return
+    }
+    if hint?.tile != tile { hint = nil }
+    selected = selected == tile ? nil : tile
+  }
+  private func target(_ move: Move, _ map: BoardMap) -> CGPoint {
+    map.ends[table.line.isEmpty || move.left ? 0 : 1]
+  }
+  private func hit(_ tile: Tile, _ point: CGPoint, _ map: BoardMap) -> Move? {
+    let options = legal.filter { $0.tile == tile }
+    func distance(_ m: Move) -> CGFloat {
+      let p = target(m, map)
+      return hypot(point.x - p.x, point.y - p.y)
+    }
+    guard let nearest = options.min(by: { distance($0) < distance($1) }),
+      distance(nearest) <= 39
+    else { return nil }
+    return nearest
+  }
+  var body: some View {
+    VStack(spacing: 0) {
+      scoreboard
+      GeometryReader { proxy in
+        // SwiftUI can propose a zero-sized tab during navigation.
+        if proxy.size.width >= 240, proxy.size.height >= 160 {
+          let map = BoardMap(table, proxy.size)
+          ZStack(alignment: .topLeading) {
+            Rail().frame(width: map.wood.width, height: map.wood.height)
+              .position(x: map.wood.midX, y: map.wood.midY)
+            seats(map)
+            chain(map)
+            targets(map)
+            lastPlay(map)
+            controls.frame(width: map.actions.width, height: map.actions.height)
+              .position(x: map.actions.midX, y: map.actions.midY)
+            rack(map)
+            if let drag {
+              Bone(
+                a: drag.tile.a, b: drag.tile.b, size: map.unit, vertical: true, ring: MesaColor.gold
+              )
+              .position(x: drag.point.x, y: drag.point.y - map.unit * 1.2)
+              .allowsHitTesting(false).accessibilityHidden(true)
+            }
+          }.frame(width: proxy.size.width, height: proxy.size.height)
+            .coordinateSpace(name: "mesa")
+        }
+      }
+    }.foregroundStyle(.white).background(MesaColor.night.ignoresSafeArea())
+      .onChange(of: table.log.count) { _, _ in clear() }
+  }
+  private var scoreboard: some View {
+    HStack(spacing: 12) {
+      Text(table.count == 4 ? "Nosotros" : "Tú").frame(maxWidth: .infinity, alignment: .trailing)
+      Text("\(totals[0])").foregroundStyle(MesaColor.mint).font(.title2.bold())
+      Text("·").foregroundStyle(.secondary)
+      Text("\(totals[1])").foregroundStyle(MesaColor.gold).font(.title2.bold())
+      Text(table.count == 4 ? "Ellos" : "Rival").frame(maxWidth: .infinity, alignment: .leading)
+    }.font(.subheadline.bold()).monospacedDigit().padding(.vertical, 4)
+  }
+  private func seats(_ map: BoardMap) -> some View {
+    let w = map.wood
+    let small = w.height < 240
+    return ForEach(1..<table.count, id: \.self) { i in
+      let top = table.count == 2 || i == 2
+      let shift: CGFloat = small ? 33 : 42
+      Rack(
+        name: table.names[i], count: table.hands[i].count, active: table.turn == i && !table.done,
+        last: table.log.last?.seat == i,
+        width: top ? min(210, w.width - 80) : min(155, w.height - 50)
+      )
+      .scaleEffect(small ? 0.76 : 1)
+      .rotationEffect(.degrees(top ? 0 : i == 1 ? 90 : -90))
+      .position(
+        x: top ? w.midX : i == 1 ? w.minX + shift : w.maxX - shift, y: top ? w.minY + shift : w.midY
+      )
+      .accessibilityIdentifier("seat-\(i)")
+    }
+  }
+  private func origin(_ map: BoardMap) -> CGSize {
+    let i = table.log.last?.seat ?? 0
+    if i == 0 { return CGSize(width: 0, height: map.wood.height / 2) }
+    if i == 2 || table.count == 2 { return CGSize(width: 0, height: -map.wood.height / 2) }
+    return CGSize(width: map.wood.width * (i == 1 ? -0.4 : 0.4), height: 0)
+  }
+  private func chain(_ map: BoardMap) -> some View {
+    let last = table.log.last?.placedLeft.map { $0 ? 0 : table.line.count - 1 }
+    return ForEach(map.pieces) { item in
+      let p = item.piece
+      let nums = table.line[p.index]
+      Bone(
+        a: nums[p.reversed ? 1 : 0], b: nums[p.reversed ? 0 : 1], size: item.unit,
+        vertical: p.vertical,
+        ring: last == p.index && focus == nil ? MesaColor.gold : nil
+      )
+      .position(item.point)
+      .transition(reduce ? .identity : .offset(origin(map)).combined(with: .opacity))
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("Ficha en mesa \(nums[0]) y \(nums[1])")
+    }.animation(reduce ? nil : .easeOut(duration: 0.32), value: table.line.count)
+  }
+  @ViewBuilder
+  private func targets(_ map: BoardMap) -> some View {
+    if table.line.isEmpty {
+      let first = legal.first
+      Button {
+        if let first {
+          clear()
+          play(first)
+        }
+      } label: {
+        Text("Salida").font(.headline).foregroundStyle(
+          focus != nil ? MesaColor.night : .white.opacity(0.7)
+        )
+        .frame(width: 96, height: 54)
+        .background(focus != nil ? MesaColor.gold : Color.clear, in: Capsule())
+        .overlay(
+          Capsule().stroke(.white.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+      }.disabled(first == nil || focus == nil).position(map.ends[0])
+    } else {
+      ForEach(0..<2, id: \.self) { i in
+        let option = legal.first { $0.tile == focus && $0.left == (i == 0) }
+        let preferred = option != nil && hint == option
+        let hovered = drag.map { option != nil && hit($0.tile, $0.point, map) == option } ?? false
+        let color = preferred || hovered ? MesaColor.gold : MesaColor.mint
+        Button {
+          if let option {
+            clear()
+            play(option)
+          }
+        } label: {
+          let live = option != nil
+          Text("\(table.ends[i])").font(
+            .system(size: live ? 20 : 14, weight: .bold, design: .rounded)
+          )
+          .foregroundStyle(live ? MesaColor.night : .white.opacity(0.83))
+          .frame(width: live ? 34 : 24, height: live ? 34 : 24)
+          .background(live ? color : MesaColor.night.opacity(0.52), in: Circle())
+          .overlay(
+            Circle().strokeBorder(live ? .white : .white.opacity(0.4), lineWidth: live ? 2 : 1)
+          )
+          .shadow(color: live ? color.opacity(0.55) : .clear, radius: 6)
+          .scaleEffect(hovered ? 1.15 : 1)
+          .frame(width: 46, height: 46).contentShape(Circle())
+        }.buttonStyle(.plain).disabled(option == nil)
+          .accessibilityLabel(
+            "Extremo \(i+1), \(table.ends[i])" + (preferred ? ", recomendado" : "")
+          )
+          .accessibilityIdentifier("end-\(i)").position(map.ends[i])
+      }
+    }
+  }
+  private func lastPlay(_ map: BoardMap) -> some View {
+    let step = table.log.last
+    let label =
+      step.map { table.names[$0.seat] + "  ·  " + ($0.move?.tile.label ?? $0.text) }
+      ?? "Primera jugada"
+    return HStack(spacing: 6) {
+      if step != nil { Circle().fill(MesaColor.gold).frame(width: 7, height: 7) }
+      Text(label).bold().accessibilityIdentifier("lastMove")
+      if table.draw { Text("· Pozo \(table.stock.count)") }
+    }.font(.subheadline).lineLimit(1).minimumScaleFactor(0.7)
+      .padding(.horizontal, 12).padding(.vertical, 5).background(
+        .black.opacity(0.26), in: Capsule()
+      )
+      .frame(maxWidth: map.wood.width - 60)
+      .position(x: map.wood.midX, y: map.wood.maxY - (map.wood.height < 240 ? 25 : 32))
+  }
+  private var controls: some View {
+    VStack(spacing: 2) {
+      HStack(spacing: 10) {
+        Text(status).font(.headline).lineLimit(1).minimumScaleFactor(0.66)
+        Spacer(minLength: 0)
+        if table.done {
+          Button("Siguiente mano") {
+            clear()
+            deal()
+          }.buttonStyle(.borderedProminent).tint(MesaColor.felt)
+        } else {
+          if mine && legal.isEmpty {
+            Button(table.canDraw ? "Robar" : "Pasar") {
+              clear()
+              play(nil)
+            }
+            .buttonStyle(.borderedProminent).tint(MesaColor.felt)
+          } else if tips && mine {
+            Button {
+              selected = nil
+              hint = hint == nil ? table.choose(2) : nil
+            } label: {
+              Label(hint == nil ? "Ver pista" : "Ocultar", systemImage: "lightbulb.fill")
+                .foregroundStyle(MesaColor.gold)
+            }.accessibilityIdentifier("hint")
+          }
+          if canUndo {
+            Button {
+              clear()
+              undo()
+            } label: {
+              Image(systemName: "arrow.uturn.backward").frame(width: 42, height: 42)
+            }.accessibilityLabel("Deshacer")
+          }
+        }
+      }.frame(height: 44).font(.subheadline.bold()).buttonStyle(.plain)
+      if !guidance.isEmpty {
+        Text(guidance).font(.subheadline.weight(.medium)).foregroundStyle(
+          hint == nil ? MesaColor.mint : MesaColor.gold
+        )
+        .frame(maxWidth: .infinity, alignment: .leading).lineLimit(2).minimumScaleFactor(0.75)
+        .accessibilityIdentifier("advice")
+      } else if !table.done {
+        HStack(spacing: 6) {
+          Circle().fill(mine ? MesaColor.mint : MesaColor.gold).frame(width: 7, height: 7)
+          Text(mine ? "Toca o arrastra una ficha marcada" : "Tus fichas · \(table.hands[0].count)")
+          Spacer()
+        }.font(.footnote).foregroundStyle(.white.opacity(0.78))
+      }
+    }.padding(.horizontal, 18)
+  }
+  private func rack(_ map: BoardMap) -> some View {
+    let hand = table.hands[0]
+    return ForEach(hand, id: \.self) { tile in
+      let i = hand.firstIndex(of: tile) ?? 0
+      let allowed = legal.contains { $0.tile == tile }
+      let chosen = tile == focus
+      let ring: Color? = chosen ? MesaColor.gold : allowed ? MesaColor.mint : nil
+      Bone(a: tile.a, b: tile.b, size: map.unit, vertical: true, ring: ring)
+        .opacity(drag?.tile == tile ? 0.25 : (mine && !allowed ? 0.64 : 1))
+        .offset(y: chosen ? -7 : 0)
+        .frame(width: map.unit + 9, height: map.unit * 2 + 10).contentShape(Rectangle())
+        .onTapGesture { choose(tile) }
+        .simultaneousGesture(dragTile(tile, map))
+        .allowsHitTesting(allowed)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Ficha \(tile.a) y \(tile.b)")
+        .accessibilityValue(chosen ? "Seleccionada" : allowed ? "Jugable" : "No jugable")
+        .accessibilityIdentifier("tile-\(tile.a)-\(tile.b)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { choose(tile) }
+        .position(map.handPoint(i, count: hand.count))
+    }
+  }
+  private func dragTile(_ tile: Tile, _ map: BoardMap) -> some Gesture {
+    DragGesture(minimumDistance: 8, coordinateSpace: .named("mesa"))
+      .updating($drag) { value, state, _ in state = Lift(tile: tile, point: value.location) }
+      .onEnded { value in
+        if let m = hit(tile, value.location, map) {
+          clear()
+          play(m)
+        } else {
+          if hint?.tile != tile { hint = nil }
+          selected = tile
+        }
+      }
+  }
+}
