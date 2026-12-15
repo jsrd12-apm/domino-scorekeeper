@@ -228,3 +228,23 @@ func checkDuelSize() throws {
   print("Seven and fourteen tiles, old saves, resume, redeal, rotation and draw preference passed")
 }
 try checkDuelSize()
+
+func checkTurnOrder() {
+  var t = Table(4, false)
+  assert(t.seats == [.bottom, .right, .top, .left])
+  assert(t.names == ["Tú", "Jugador 2", "Frente", "Jugador 4"])
+  t.turn = 0
+  t.line = [[6, 6]]
+  t.hands = [
+    [Tile(1, 1)], [Tile(1, 6), Tile(2, 3)], [Tile(0, 1), Tile(2, 4)], [Tile(0, 3), Tile(4, 5)],
+  ]
+  t.play(nil)
+  assert(t.seats[t.turn] == .right)
+  for tile in [Tile(1, 6), Tile(0, 1), Tile(0, 3)] {
+    t.play(Move(tile: tile, left: true))
+  }
+  assert(t.seats[t.turn] == .bottom && t.log.map { $0.seat } == [0, 1, 2, 3])
+  assert(Table(2, false).seats == [.bottom, .opponent])
+  print("Counterclockwise turns through a pass and three plays passed")
+}
+checkTurnOrder()

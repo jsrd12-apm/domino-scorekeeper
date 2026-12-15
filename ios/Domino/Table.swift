@@ -39,7 +39,17 @@ struct Table: Codable {
   var log = [Step]()
   var done = false, winner: Int?, award = 0
   var count: Int { hands.count }
-  var names: [String] { count == 2 ? ["Tú", "Rival"] : ["Tú", "Rival 1", "Compañero", "Rival 2"] }
+  // Viewed from the player's seat, increasing indexes run counterclockwise.
+  enum Seat: String {
+    case bottom = "Tú"
+    case right = "Jugador 2"
+    case top = "Frente"
+    case left = "Jugador 4"
+    case opponent = "Rival"
+  }
+  var seats: [Seat] { count == 2 ? [.bottom, .opponent] : [.bottom, .right, .top, .left] }
+  var names: [String] { seats.map(\.rawValue) }
+  var nextSeat: Int { (turn + 1) % count }
   init(_ n: Int, _ rob: Bool, duelSize: DuelSize = .seven) {
     let deck = Tile.all.shuffled()
     let handSize = n == 2 ? duelSize.rawValue : 7
@@ -114,7 +124,7 @@ struct Table: Codable {
     }
     if record { log.append(Step(seat: who, text: text, tip: tip, move: move)) }
     if let winner { award = pips(1 - winner) }
-    turn = (turn + 1) % count
+    turn = nextSeat
   }
   // Sample unseen tiles from public information and this player's own hand only.
   func sample() -> Table? {
@@ -142,7 +152,7 @@ struct Table: Codable {
     let v = t.other(ends[m.left ? 0 : 1])
     var score = t.sum + (t.a == t.b ? 5 : 0)
     score += hands[turn].filter { $0 != t && $0.matches(v) }.count * 3
-    if missing[(turn + 1) % count].contains(v) { score += 8 }
+    if missing[nextSeat].contains(v) { score += 8 }
     if count == 4 && missing[(turn + 2) % 4].contains(v) { score -= 6 }
     return score
   }
@@ -173,7 +183,7 @@ struct Table: Codable {
     }
     if hands[turn].count == 1 { return "Con esta ficha cierras la mano." }
     let v = m.tile.other(ends[m.left ? 0 : 1])
-    if missing[(turn + 1) % count].contains(v) {
+    if missing[nextSeat].contains(v) {
       return "El rival pasó con \(v) abierto. Déjale ese extremo."
     }
     let support = hands[turn].filter { $0 != m.tile && $0.matches(v) }.count

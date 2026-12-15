@@ -7,17 +7,22 @@ struct Practice: View {
       ? "test-practica" + (UUID(uuidString: CommandLine.arguments.last ?? "") ?? UUID()).uuidString
       : "practica", Self.initialTraining())
   @Environment(\.scenePhase) private var phase
+  @Environment(\.accessibilityReduceMotion) private var reduce
+  @State private var flight: BotFlight?
+  @StateObject private var sound = TableSound()
+  @State private var settings = false
   @State var exit = false
   @State var review = false
   @State private var visible = false
   let levels = ["Principiante", "Intermedio", "Avanzado", "Experto", "Maestro"]
-  var playing: Bool { visible && !review && !exit && phase == .active }
+  var playing: Bool { visible && !settings && !review && !exit && phase == .active }
   var body: some View {
     NavigationStack {
       Group {
         if let t = saved.value.table {
           PracticeBoard(
-            table: t, totals: [total(0, t), total(1, t)], tips: saved.value.tips,
+            table: t, flight: playing && flight?.step == t.log.count ? flight : nil,
+            totals: [total(0, t), total(1, t)], tips: saved.value.tips,
             canUndo: saved.value.previous != nil, result: result(t), play: { play(t, $0) },
             undo: {
               saved.value.table = saved.value.previous
@@ -30,6 +35,7 @@ struct Practice: View {
           .toolbarBackground(.visible, for: .navigationBar)
           .toolbarColorScheme(.dark, for: .navigationBar)
           .task(id: playing ? t.log.count : -1) {
+            flight = nil
             guard playing, t.turn != 0, !t.done else { return }
             let level = saved.value.levels[t.turn]
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
@@ -38,7 +44,20 @@ struct Practice: View {
             guard !Task.isCancelled, playing, saved.value.table?.log.count == t.log.count,
               saved.value.table?.turn == t.turn
             else { return }
+            // Keep the current seat active until the tile lands. Cancellation
+            // during review, undo, or backgrounding must not advance the hand.
+            if let move, !reduce {
+              let animation = BotFlight(t, move)
+              flight = animation
+              do { try await Task.sleep(for: .seconds(BotFlight.duration)) } catch { return }
+              guard !Task.isCancelled, playing, flight?.id == animation.id,
+                saved.value.table?.log.count == t.log.count,
+                saved.value.table?.turn == t.turn
+              else { return }
+              flight = nil
+            }
             saved.value.table?.play(move)
+            if move != nil { sound.strike() }
           }
           .toolbar {
             ToolbarItem(placement: .topBarLeading) { Button("Salir") { exit = true } }
@@ -54,11 +73,23 @@ struct Practice: View {
         } else {
           config
         }
-      }.navigationTitle("Práctica").navigationBarTitleDisplayMode(.inline)
-        .onAppear { visible = true }.onDisappear { visible = false }
-        .safeAreaInset(edge: .top) {
-          if saved.error { Text("Error de almacenamiento").foregroundStyle(.red) }
+      }.toolbar {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button {
+            settings = true
+          } label: {
+            Image(systemName: "gearshape")
+          }.accessibilityLabel("Ajustes")
         }
+      }
+      .sheet(isPresented: $settings) {
+        SoundSettings(sound: sound).presentationDetents([.medium, .large])
+      }
+      .navigationTitle("Práctica").navigationBarTitleDisplayMode(.inline)
+      .onAppear { visible = true }.onDisappear { visible = false }
+      .safeAreaInset(edge: .top) {
+        if saved.error { Text("Error de almacenamiento").foregroundStyle(.red) }
+      }
     }
   }
   var config: some View {
@@ -82,9 +113,9 @@ struct Practice: View {
       }
       Section("Dificultad") {
         if saved.value.seats == 4 {
-          level("Mi compañero", 2)
-          level("Rival 1", 1)
-          level("Rival 2", 3)
+          level(Table.Seat.right.rawValue, 1)
+          level(Table.Seat.top.rawValue, 2)
+          level(Table.Seat.left.rawValue, 3)
         } else {
           level("Rival", 1)
         }
@@ -130,6 +161,7 @@ struct Practice: View {
       tip = (pick == m ? "Coincide · " : "Alternativa · ") + pick.label + " " + t.explain(pick)
     }
     saved.value.table?.play(m, tip: tip)
+    if m != nil { sound.strike() }
   }
 }
 struct Review: View {
@@ -178,7 +210,9 @@ extension Practice {
         Move(tile: Tile(1, 5), left: false), Move(tile: Tile(5, 5), left: false),
       ]
       let hand = [Tile(0, 2), Tile(1, 1), Tile(2, 5), Tile(0, 3), Tile(3, 4)]
-      let rest = Tile.all.filter { !hand.contains($0) && !moves.map(\.tile).contains($0) }
+      var rest = Tile.all.filter { !hand.contains($0) && !moves.map(\.tile).contains($0) }
+      // Give Frente the 0–6 so each bot can play after the left 2–5.
+      rest.swapAt(4, 5)
       t.hands = [hand] + (0..<3).map { Array(rest.dropFirst(5 * $0).prefix(5)) }
       for (i, m) in moves.enumerated() { t.hands[i % 4].append(m.tile) }
       t.turn = 0

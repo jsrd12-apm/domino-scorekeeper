@@ -87,7 +87,8 @@ private struct Lift {
 }
 
 struct PracticeBoard: View {
-  let table: Table, totals: [Int], tips: Bool, canUndo: Bool, result: String
+  let table: Table, flight: BotFlight?
+  let totals: [Int], tips: Bool, canUndo: Bool, result: String
   let play: (Move?) -> Void, undo: () -> Void, deal: () -> Void
   @State private var selected: Tile?
   @State private var hint: Move?
@@ -147,13 +148,13 @@ struct PracticeBoard: View {
       GeometryReader { proxy in
         // SwiftUI can propose a zero-sized tab during navigation.
         if proxy.size.width >= 240, proxy.size.height >= 160 {
-          let map = BoardMap(table, proxy.size)
+          let map = BoardMap(flight?.landing ?? table, proxy.size)
           ZStack(alignment: .topLeading) {
             Rail().frame(width: map.wood.width, height: map.wood.height)
               .position(x: map.wood.midX, y: map.wood.midY)
             seats(map)
             chain(map)
-            targets(map)
+            if flight == nil { targets(map) }
             lastPlay(map)
             controls.frame(width: map.actions.width, height: map.actions.height)
               .position(x: map.actions.midX, y: map.actions.midY)
@@ -166,6 +167,16 @@ struct PracticeBoard: View {
               .allowsHitTesting(false).accessibilityHidden(true)
             }
           }.frame(width: proxy.size.width, height: proxy.size.height)
+            .overlayPreferenceValue(Takeoff.self) { anchor in
+              if let anchor, let flight,
+                let item = map.pieces.first(where: { $0.id == flight.move.tile })
+              {
+                GeometryReader { geo in
+                  SlidingBone(flight: flight, item: item, source: geo[anchor])
+                    .id(flight.id)
+                }.allowsHitTesting(false)
+              }
+            }
             .coordinateSpace(name: "mesa")
         }
       }
@@ -185,42 +196,40 @@ struct PracticeBoard: View {
     let w = map.wood
     let small = w.height < 240
     return ForEach(1..<table.count, id: \.self) { i in
-      let top = table.count == 2 || i == 2
+      let seat = table.seats[i]
+      let top = seat == .top || seat == .opponent
+      let right = seat == .right
       let shift: CGFloat = small ? 33 : 42
       Rack(
+        liftIndex: flight?.seat == i ? flight?.index : nil,
         name: table.names[i], count: table.hands[i].count, active: table.turn == i && !table.done,
         last: table.log.last?.seat == i,
         width: top ? min(266, w.width - 80) : min(155, w.height - 50)
       )
       .scaleEffect(small ? 0.76 : 1)
-      .rotationEffect(.degrees(top ? 0 : i == 1 ? 90 : -90))
+      .rotationEffect(.degrees(top ? 0 : right ? -90 : 90))
       .position(
-        x: top ? w.midX : i == 1 ? w.minX + shift : w.maxX - shift, y: top ? w.minY + shift : w.midY
+        x: top ? w.midX : right ? w.maxX - shift : w.minX + shift, y: top ? w.minY + shift : w.midY
       )
       .accessibilityIdentifier("seat-\(i)")
     }
   }
-  private func origin(_ map: BoardMap) -> CGSize {
-    let i = table.log.last?.seat ?? 0
-    if i == 0 { return CGSize(width: 0, height: map.wood.height / 2) }
-    if i == 2 || table.count == 2 { return CGSize(width: 0, height: -map.wood.height / 2) }
-    return CGSize(width: map.wood.width * (i == 1 ? -0.4 : 0.4), height: 0)
-  }
   private func chain(_ map: BoardMap) -> some View {
-    let last = table.log.last?.placedLeft.map { $0 ? 0 : table.line.count - 1 }
-    return ForEach(map.pieces) { item in
+    let display = flight?.landing ?? table
+    let last = display.log.last?.placedLeft.map { $0 ? 0 : display.line.count - 1 }
+    return ForEach(map.pieces.filter { $0.id != flight?.move.tile }) { item in
       let p = item.piece
-      let nums = table.line[p.index]
+      let nums = display.line[p.index]
       Bone(
         a: nums[p.reversed ? 1 : 0], b: nums[p.reversed ? 0 : 1], size: item.unit,
         vertical: p.vertical,
         ring: last == p.index && focus == nil ? MesaColor.gold : nil
       )
       .position(item.point)
-      .transition(reduce ? .identity : .offset(origin(map)).combined(with: .opacity))
+      .transition(.identity)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("Ficha en mesa \(nums[0]) y \(nums[1])")
-    }.animation(reduce ? nil : .easeOut(duration: 0.32), value: table.line.count)
+    }.animation(reduce ? nil : .easeOut(duration: 0.32), value: display.line.count)
   }
   @ViewBuilder
   private func targets(_ map: BoardMap) -> some View {
@@ -375,5 +384,59 @@ struct PracticeBoard: View {
           selected = tile
         }
       }
+  }
+}
+
+// The projected table determines the exact landing angle and position,
+// including doubles, bends, and moves that rescale the rest of the chain.
+struct BotFlight: Identifiable {
+  static let duration = 0.82
+  let id = UUID()
+  let step: Int, seat: Int, index: Int, move: Move, landing: Table
+  init(_ table: Table, _ move: Move) {
+    step = table.log.count
+    seat = table.turn
+    index = table.hands[table.turn].firstIndex(of: move.tile) ?? 0
+    self.move = move
+    var next = table
+    next.play(move)
+    landing = next
+  }
+}
+
+private struct SlidingBone: View {
+  let flight: BotFlight, item: MapPiece, source: CGRect
+  @State private var start = Date()
+  var body: some View {
+    TimelineView(.animation) { clock in
+      let t = CGFloat(min(1, max(0, clock.date.timeIntervalSince(start) / BotFlight.duration)))
+      let travel = t * t * (3 - 2 * t)
+      let arc = sin(t * .pi)
+      let flip = min(1, t / 0.48)
+      let seat = flight.landing.seats[flight.seat]
+      let heading: CGFloat = seat == .right ? -90 : seat == .left ? 90 : 0
+      let end: CGFloat = item.piece.vertical ? 0 : (heading == 90 ? 90 : -90)
+      let angle = heading + (end - heading) * travel
+      let base = min(source.width, source.height)
+      let size = base + (item.unit - base) * travel + arc * 12
+      let nums = flight.landing.line[item.piece.index]
+      let swap = item.piece.reversed != (end == 90)
+      let x = source.midX + (item.point.x - source.midX) * travel
+      let y = source.midY + (item.point.y - source.midY) * travel
+      ZStack {
+        if flip < 0.5 {
+          TileBack(s: size)
+        } else {
+          Bone(a: nums[swap ? 1 : 0], b: nums[swap ? 0 : 1], size: size, vertical: true)
+        }
+      }
+      .rotation3DEffect(
+        .degrees(Double((flip < 0.5 ? flip : flip - 1) * 180)), axis: (x: 0, y: 1, z: 0)
+      )
+      .rotationEffect(.degrees(Double(angle)))
+      .shadow(color: .black.opacity(0.48), radius: arc * 7, y: arc * 7)
+      .position(x: x, y: y)
+      .accessibilityHidden(true)
+    }
   }
 }

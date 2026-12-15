@@ -124,43 +124,72 @@ struct Rail: View {
 }
 
 struct Rack: View {
+  let liftIndex: Int?
   let name: String, count: Int, active: Bool, last: Bool, width: CGFloat
   var body: some View {
     let s = min(17, (width - CGFloat(max(0, count - 1)) * 2) / CGFloat(max(1, count)))
     let color = active ? MesaColor.mint : (last ? MesaColor.gold : .white)
     VStack(spacing: 5) {
       HStack(spacing: 5) {
-        if active { Circle().fill(color).frame(width: 6, height: 6) }
+        if active { Image(systemName: "arrowtriangle.down.fill").font(.caption2) }
         Text(name).font(.system(size: 13, weight: .semibold))
         Text("\(count)").font(.system(size: 12, weight: .bold, design: .rounded))
           .foregroundStyle(MesaColor.night).frame(minWidth: 19, minHeight: 18)
           .background(color, in: Capsule())
       }.foregroundStyle(color)
       HStack(spacing: 2) {
-        ForEach(0..<count, id: \.self) { _ in
-          RoundedRectangle(cornerRadius: 3).fill(
-            LinearGradient(
-              colors: [
-                Color(red: 0.18, green: 0.29, blue: 0.36),
-                Color(red: 0.045, green: 0.09, blue: 0.15),
-              ], startPoint: .topLeading, endPoint: .bottomTrailing)
-          )
-          .overlay(
-            RoundedRectangle(cornerRadius: 3).strokeBorder(paper.opacity(0.88), lineWidth: 1)
-          )
-          .overlay(
-            RoundedRectangle(cornerRadius: 1).inset(by: 2.5).stroke(
-              MesaColor.gold.opacity(0.42), lineWidth: 0.5)
-          )
-          .overlay(
-            Rectangle().fill(MesaColor.gold).frame(width: s * 0.25, height: s * 0.25)
-              .rotationEffect(.degrees(45))
-          )
-          .frame(width: s, height: s * 1.8)
-          .shadow(color: .black.opacity(0.7), radius: 1, y: 2)
+        ForEach(0..<count, id: \.self) { k in
+          let lifting = liftIndex == k
+          TileBack(s: s)
+            .opacity(lifting ? 0 : 1)
+            .anchorPreference(key: Takeoff.self, value: .bounds) { lifting ? $0 : nil }
+        }
+      }
+      .background {
+        if active {
+          RoundedRectangle(cornerRadius: 7).fill(MesaColor.mint.opacity(0.20)).padding(-4)
+        }
+      }
+      .overlay {
+        if active {
+          RoundedRectangle(cornerRadius: 7).strokeBorder(MesaColor.mint, lineWidth: 2).padding(-4)
+            .shadow(color: MesaColor.mint.opacity(0.85), radius: 5)
         }
       }
     }.frame(width: width).accessibilityElement(children: .ignore)
       .accessibilityLabel("\(name), \(count) fichas" + (active ? ", juega" : ""))
+  }
+}
+
+struct Takeoff: PreferenceKey {
+  static var defaultValue: Anchor<CGRect>? { nil }
+  static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+    if let next = nextValue() { value = next }
+  }
+}
+
+struct TileBack: View {
+  let s: CGFloat
+  var body: some View {
+    RoundedRectangle(cornerRadius: 3).fill(
+      LinearGradient(
+        colors: [
+          Color(red: 0.18, green: 0.29, blue: 0.36),
+          Color(red: 0.045, green: 0.09, blue: 0.15),
+        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 3).strokeBorder(paper.opacity(0.88), lineWidth: 1)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 1).inset(by: 2.5).stroke(
+        MesaColor.gold.opacity(0.42), lineWidth: 0.5)
+    )
+    .overlay(
+      Rectangle().fill(MesaColor.gold).frame(width: s * 0.25, height: s * 0.25)
+        .rotationEffect(.degrees(45))
+    )
+    .frame(width: s, height: s * 1.8)
+    .shadow(color: .black.opacity(0.7), radius: 1, y: 2)
   }
 }
