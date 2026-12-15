@@ -193,7 +193,8 @@ struct ChainLayout {
   }
   var pieces = [Piece]()
   var tips = [CGPoint]()
-  var directions = [CGFloat]()
+  var directions = [CGPoint]()
+  var cornerDoubles = Set<Int>()
   var bounds = CGRect.null
   init(_ table: Table, radius: CGFloat = 5.5) {
     let line = table.line
@@ -206,32 +207,45 @@ struct ChainLayout {
       var dx = sign
       var x = dx * (cross ? 0.5 : 1)
       var y: CGFloat = 0
+      var verticalRun = false
       var previousDouble = cross
       var i = first + side
       while line.indices.contains(i) {
         let double = line[i][0] == line[i][1]
         let width: CGFloat = double ? 1 : 2
-        // A single turns the corner. A double always stands across its row.
-        if !double && x * dx + width > radius {
-          let mid = y + sign * (previousDouble ? 2 : 1.5)
-          pieces.append(
-            Piece(
-              index: i, center: CGPoint(x: x - dx * 0.5, y: mid), vertical: true, reversed: false))
-          x -= dx
-          dx = -dx
-          y = mid + sign * 0.5
-        } else {
-          pieces.append(
-            Piece(
-              index: i, center: CGPoint(x: x + dx * width / 2, y: y),
-              vertical: double, reversed: dx != sign))
-          x += dx * width
+        // An ordinary elbow is formed between two singles. A double at the
+        // rail instead becomes the first tile of the outgoing branch.
+        if !double && !previousDouble {
+          if verticalRun {
+            dx = -dx
+            x += dx * 0.5
+            y -= sign * 0.5
+            verticalRun = false
+          } else if x * dx + width > radius {
+            x -= dx * 0.5
+            y += sign * 0.5
+            verticalRun = true
+          }
+        }
+        let step = CGPoint(x: verticalRun ? 0 : dx * width, y: verticalRun ? sign * width : 0)
+        pieces.append(
+          Piece(
+            index: i, center: CGPoint(x: x + step.x / 2, y: y + step.y / 2),
+            vertical: verticalRun != double, reversed: !verticalRun && dx != sign))
+        x += step.x
+        y += step.y
+        if double && !verticalRun && x * dx + 2 > radius {
+          cornerDoubles.insert(i)
+          x -= dx * 0.5
+          y += sign
+          verticalRun = true
         }
         previousDouble = double
+
         i += side
       }
       tips.append(CGPoint(x: x, y: y))
-      directions.append(dx)
+      directions.append(verticalRun ? CGPoint(x: 0, y: sign) : CGPoint(x: dx, y: 0))
     }
     for piece in pieces { bounds = bounds.union(piece.bounds) }
   }

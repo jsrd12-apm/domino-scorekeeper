@@ -118,12 +118,22 @@ func checkPasses() throws {
 try checkPasses()
 
 func checkLayout(_ t: Table) {
-  for radius: CGFloat in [4.5, 5.5, 7.5, 10.5] {
+  for radius: CGFloat in [3.5, 4.5, 5.5, 7.5, 10.5] {
     let l = ChainLayout(t, radius: radius)
     assert(l.pieces.count == t.line.count)
     let ordered = l.pieces.sorted { $0.index < $1.index }
     for (i, p) in ordered.enumerated() {
-      if t.line[i][0] == t.line[i][1] { assert(p.vertical) }
+      if t.line[i][0] == t.line[i][1] {
+        for j in [i - 1, i + 1] where ordered.indices.contains(j) {
+          let lead = t.log.filter { $0.placedLeft == true }.count
+          let outgoing = abs(j - lead) > abs(i - lead)
+          let parallel = outgoing && l.cornerDoubles.contains(i)
+          assert((ordered[j].vertical == p.vertical) == parallel)
+
+        }
+        if i == t.log.filter({ $0.placedLeft == true }).count { assert(p.vertical) }
+      }
+
       if i > 0 { assert(ordered[i - 1].bounds.insetBy(dx: -0.01, dy: -0.01).intersects(p.bounds)) }
       for q in ordered.prefix(i) {
         let overlap = p.bounds.intersection(q.bounds)
@@ -154,3 +164,23 @@ for _ in 0..<80 {
   }
 }
 print("Dual ends, bends, crosswise doubles and collision checks passed")
+
+// A crosswise double at either rail can feed a parallel run-off.
+for side in [true, false] {
+  var t = Table(2, false)
+  t.turn = 1
+  t.hands = [[Tile(3, 6), Tile(2, 3), Tile(1, 1)], [Tile(6, 6), Tile(3, 3), Tile(0, 0)]]
+  for tile in [Tile(6, 6), Tile(3, 6), Tile(3, 3)] {
+    t.play(Move(tile: tile, left: !t.line.isEmpty && side))
+  }
+  let corner = ChainLayout(t, radius: 3.5)
+  let edge = side ? 0 : 1
+  assert(corner.cornerDoubles.count == 1)
+  assert(corner.directions[edge].y == (side ? -1 : 1))
+  t.play(Move(tile: Tile(2, 3), left: side))
+  let extended = ChainLayout(t, radius: 3.5)
+  assert(extended.pieces.count == 4 && extended.pieces.last?.vertical == true)
+  assert(extended.pieces.last?.center.x == corner.tips[edge].x)
+  checkLayout(t)
+}
+print("Parallel run-offs from end doubles passed on both branches")
