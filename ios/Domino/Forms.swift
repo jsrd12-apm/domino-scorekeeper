@@ -1,0 +1,153 @@
+import SwiftUI
+
+struct Entry: View {
+  @Binding var b: Book
+  @Environment(\.dismiss) var close
+  @FocusState var focused: Bool
+  var body: some View {
+    NavigationStack {
+      if let h = Binding($b.draft) {
+        Form {
+          Section {
+            Picker("Equipo", selection: h.side) {
+              ForEach(0..<2, id: \.self) { i in Text(b.game.names[i]).tag(i) }
+            }.pickerStyle(.segmented)
+            TextField("Puntos", text: h.points).keyboardType(.numberPad).focused($focused).font(
+              .largeTitle.bold()
+            ).multilineTextAlignment(.center)
+          }
+          ForEach(0..<2, id: \.self) { i in
+            Section(b.game.names[i]) {
+              Stepper(
+                "Corrido +\(b.game.rules.paso) × \(h.wrappedValue.pasos[i])", value: h.pasos[i],
+                in: 0...20)
+              Stepper(
+                "Bono +\(b.game.rules.extra) × \(h.wrappedValue.extras[i])", value: h.extras[i],
+                in: 0...20)
+            }.foregroundStyle(ink[i])
+          }
+          if b.editing != nil {
+            Button("Eliminar jugada", role: .destructive) {
+              if let i = b.editing { b.game.hands.remove(at: i) }
+              b.cancel()
+              close()
+            }
+          }
+        }.scrollDismissesKeyboard(.interactively)
+          .safeAreaInset(edge: .bottom) {
+            if let issue = b.issue(h.wrappedValue) {
+              Text(issue).foregroundStyle(.secondary).padding(6)
+            } else {
+              Button {
+                b.commit()
+                close()
+              } label: {
+                Text(action(h.wrappedValue)).bold().frame(maxWidth: .infinity, minHeight: 32)
+              }.buttonStyle(.borderedProminent).padding(.horizontal)
+            }
+          }.navigationTitle(b.editing == nil ? "Anotar" : "Corregir").navigationBarTitleDisplayMode(
+            .inline
+          )
+          .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+              Button("Cancelar") {
+                b.cancel()
+                close()
+              }
+            }
+          }
+          .onAppear { focused = true }
+      }
+    }
+  }
+  func action(_ h: Hand) -> String {
+    let r = b.game.rules
+    return "Guardar · "
+      + (0...1).filter { h.value($0, r) > 0 }.map { "\(b.game.names[$0]) +\(h.value($0,r))" }
+      .joined(separator: " / ")
+  }
+}
+struct Teams: View {
+  @Binding var g: Game
+  @Environment(\.dismiss) var close
+  var body: some View {
+    NavigationStack {
+      Form {
+        ForEach(0..<2, id: \.self) { i in
+          Section("Equipo \(i+1)") {
+            TextField("Equipo", text: $g.names[i]).bold().foregroundStyle(ink[i])
+            ForEach(0..<2, id: \.self) { j in
+              TextField("Jugador \(j+1) (opcional)", text: $g.players[2 * i + j])
+            }
+          }
+        }
+      }.navigationTitle("Equipos").toolbar { Button("Listo") { close() } }.onDisappear {
+        for i in 0...1 where g.names[i].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+          g.names[i] = i == 0 ? "Nosotros" : "Ellos"
+        }
+      }
+    }
+  }
+}
+struct Setup: View {
+  @Binding var b: Book
+  @Binding var r: Rules
+  @Environment(\.dismiss) var close
+  @State var confirm = false
+  var body: some View {
+    NavigationStack {
+      Form {
+        Stepper("Meta · \(r.target)", value: $r.target, in: 50...500)
+        Picker("Formato", selection: $r.best) {
+          Text("Única").tag(1)
+          ForEach([3, 5, 7, 9], id: \.self) { Text("Mejor de \($0)").tag($0) }
+        }
+        Stepper("Paso Corrido · \(r.paso)", value: $r.paso, in: 5...100)
+        Stepper("Bono · \(r.extra)", value: $r.extra, in: 1...50)
+        Toggle("Limitar bonos a la meta", isOn: $r.strict)
+        Button("Empezar") {
+          if (!b.game.hands.isEmpty && b.game.winner == nil) || b.draft != nil
+            || (b.game.prior != [0, 0] && !b.game.complete)
+            || (b.game.winner != nil && !b.game.complete)
+          {
+            confirm = true
+          } else {
+            start()
+          }
+        }
+      }.navigationTitle("Nueva partida").toolbar { Button("Cancelar") { close() } }
+        .confirmationDialog(
+          "Se perderán la partida sin terminar y el progreso de la serie.", isPresented: $confirm,
+          titleVisibility: .visible
+        ) { Button("Empezar de nuevo", role: .destructive) { start() } }
+    }
+  }
+  func start() {
+    b.next(r)
+    close()
+  }
+}
+struct Records: View {
+  let b: Book
+  var body: some View {
+    NavigationStack {
+      List {
+        Section("Actual") { row(b.game) }
+        Section("Anteriores") { ForEach(b.history) { row($0) } }
+      }.navigationTitle("Historial")
+    }
+  }
+  func row(_ g: Game) -> some View {
+    DisclosureGroup {
+      Text(g.summary)
+      Text(g.players.filter { !$0.isEmpty }.joined(separator: " · "))
+      ShareLink(item: g.summary)
+    } label: {
+      VStack(alignment: .leading) {
+        Text("\(g.names[0]) \(g.score(0)) – \(g.score(1)) \(g.names[1])").bold()
+        if g.rules.best > 1 { Text(g.series) }
+        Text(g.date.formatted()).font(.caption)
+      }
+    }
+  }
+}

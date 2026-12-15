@@ -1,0 +1,206 @@
+import SwiftUI
+
+final class Saved<T: Codable>: ObservableObject {
+  let file: Storage<T>
+  private var locked = false
+  @Published var error = false
+  @Published var value: T {
+    didSet {
+      guard !locked else {
+        error = true
+        return
+      }
+      do {
+        try file.save(value)
+        error = false
+      } catch { self.error = true }
+    }
+  }
+  init(_ name: String, _ initial: T) {
+    file = Storage(name)
+    value = initial
+    do { if let stored = try file.load() { value = stored } } catch {
+      locked = true
+      self.error = true
+    }
+  }
+}
+@main struct DominoApp: App {
+  @StateObject var book = Saved("planilla", Book())
+  var body: some Scene {
+    WindowGroup {
+      TabView {
+        Paper(b: $book.value).tabItem { Label("Planilla", systemImage: "square.and.pencil") }
+        Practice().tabItem { Label("Práctica", systemImage: "gamecontroller") }
+        Records(b: book.value).tabItem { Label("Historial", systemImage: "clock") }
+      }.safeAreaInset(edge: .top) {
+        if book.error { Text("No se pudo guardar o leer la planilla.").foregroundStyle(.red) }
+      }
+      .preferredColorScheme(.light)
+    }
+  }
+}
+let ink = [Color(red: 0.04, green: 0.26, blue: 0.74), Color(red: 0.74, green: 0.09, blue: 0.09)]
+let paper = Color(red: 1, green: 0.985, blue: 0.94)
+struct Paper: View {
+  @Binding var b: Book
+  @State var teams = false
+  @State var setup = false
+  @State var entry = false
+  @State var undo = false
+  @State var finish = false
+  @State var options = Rules()
+  var g: Game { b.game }
+  var body: some View {
+    NavigationStack {
+      VStack(spacing: 6) {
+        if g.rules.best > 1 {
+          Text(g.series).font(.title3.bold()).monospacedDigit().accessibilityIdentifier("series")
+        }
+        HStack(spacing: 0) {
+          ForEach(0..<2, id: \.self) { i in
+            VStack(spacing: 0) {
+              Button {
+                teams = true
+              } label: {
+                Text(g.names[i]).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.55)
+              }
+              Text("\(g.score(i))").font(.system(size: 56, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+              if g.winner == nil {
+                Text("Faltan \(max(0,g.rules.target-g.score(i)))").font(.caption)
+              }
+            }.foregroundStyle(ink[i]).frame(maxWidth: .infinity)
+          }
+        }
+        if let winner = g.winner {
+          Text(
+            "\(g.names[winner]) · \(g.complete && g.rules.best>1 ? "Serie ganada":"Partida ganada")"
+          ).bold().foregroundStyle(ink[winner])
+          Button(g.complete ? "Revancha" : "Siguiente partida") { b.next() }.buttonStyle(
+            .borderedProminent)
+        }
+        ledger
+        if g.winner == nil {
+          if let draft = b.draft {
+            Button("Continuar borrador · \(g.names[draft.side])") { entry = true }.buttonStyle(
+              .borderedProminent)
+          } else {
+            HStack {
+              ForEach(0..<2, id: \.self) { i in
+                Button {
+                  b.begin(i)
+                  entry = true
+                } label: {
+                  Label("Anotar", systemImage: "plus").font(.headline).frame(
+                    maxWidth: .infinity, minHeight: 36)
+                }.buttonStyle(.bordered).tint(ink[i]).accessibilityLabel(
+                  "Anotar para " + g.names[i])
+              }
+            }
+          }
+        } else if b.draft != nil {
+          Button("Continuar corrección") { entry = true }
+        }
+        HStack {
+          Button("Bonos", systemImage: "gift") {
+            b.begin(0)
+            entry = true
+          }.disabled(g.winner != nil || b.draft != nil)
+          Spacer()
+          Button("Deshacer", systemImage: "arrow.uturn.backward") { undo = true }.disabled(
+            (g.hands.isEmpty && g.forced == nil) || b.draft != nil)
+        }.frame(minHeight: 44)
+      }.padding(.horizontal).background(paper).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .topBarLeading) { Text("Dominó").font(.title2.bold()) }
+          ToolbarItem(placement: .principal) { Text("A \(g.rules.target)").bold() }
+          ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+              Button("Editar equipos", systemImage: "pencil") { teams = true }
+              Button("Nueva partida o serie", systemImage: "plus") {
+                options = g.rules
+                setup = true
+              }
+              Toggle("Acumulado", isOn: $b.cumulative)
+              if !g.hands.isEmpty && g.winner == nil { Button("Terminar antes") { finish = true } }
+              ShareLink(item: g.summary)
+            } label: {
+              Image(systemName: "ellipsis.circle")
+            }.accessibilityLabel("Opciones")
+          }
+        }
+        .sheet(isPresented: $teams) { Teams(g: $b.game) }
+        .sheet(isPresented: $setup) { Setup(b: $b, r: $options) }
+        .sheet(isPresented: $entry) { Entry(b: $b) }
+        .confirmationDialog(
+          "¿Deshacer la última acción?", isPresented: $undo, titleVisibility: .visible
+        ) {
+          Button(g.forced == nil ? "Quitar última jugada" : "Reabrir partida", role: .destructive) {
+            if g.forced != nil {
+              b.game.forced = nil
+            } else if !g.hands.isEmpty {
+              b.game.hands.removeLast()
+            }
+          }
+        }
+        .confirmationDialog("¿Quién ganó?", isPresented: $finish, titleVisibility: .visible) {
+          ForEach(0..<2, id: \.self) { i in
+            Button(g.names[i]) {
+              b.game.forced = i
+              b.cancel()
+            }
+          }
+        }
+    }
+  }
+  var ledger: some View {
+    ScrollViewReader { proxy in
+      ScrollView {
+        LazyVStack(spacing: 0) {
+          ForEach(0..<max(12, g.hands.count), id: \.self) { n in
+            HStack(spacing: 0) {
+              ForEach(0..<2, id: \.self) { i in
+                Button {
+                  if n < g.hands.count {
+                    b.begin(i, n)
+                    entry = true
+                  } else if g.winner == nil {
+                    b.begin(i)
+                    entry = true
+                  }
+                } label: {
+                  Text(cell(n, i)).font(.custom("Noteworthy-Bold", size: 24)).italic()
+                    .foregroundStyle(ink[i]).frame(maxWidth: .infinity, minHeight: 45).contentShape(
+                      Rectangle())
+                }.disabled(b.draft != nil).accessibilityLabel(
+                  "Fila \(n+1), \(g.names[i]) " + cell(n, i))
+              }
+            }.overlay {
+              Rectangle().fill(.blue.opacity(0.35)).frame(width: 1).allowsHitTesting(false)
+            }.overlay(alignment: .bottom) { Rectangle().fill(.blue.opacity(0.3)).frame(height: 1) }
+              .id(n)
+          }
+        }
+      }.onChange(of: g.hands.count, initial: true) { _, n in
+        if n > 0 { proxy.scrollTo(n - 1, anchor: .bottom) }
+      }
+    }
+  }
+  func cell(_ n: Int, _ i: Int) -> String {
+    guard g.hands.indices.contains(n) else { return "" }
+    let hand = g.hands[n]
+    if b.cumulative && hand.value(i, g.rules) > 0 {
+      return String(g.hands.prefix(n + 1).reduce(0) { $0 + $1.value(i, g.rules) })
+    }
+    return hand.label(i, g.rules)
+  }
+}
+extension Game {
+  var summary: String {
+    ([
+      names[0] + " " + String(score(0)) + " – " + String(score(1)) + " " + names[1],
+      rules.best > 1 ? series : "",
+    ] + hands.map { $0.label(0, rules) + " | " + $0.label(1, rules) }).joined(separator: "\n")
+  }
+}

@@ -1,0 +1,60 @@
+import Foundation
+
+func checkBook() throws {
+  var b = Book()
+  b.game.rules.best = 3
+  b.game.names = ["Azul", "Rojo"]
+  b.begin(0)
+  b.draft?.points = "42"
+  b.commit()
+  b.begin(1)
+  b.draft?.points = "38"
+  b.commit()
+  b.begin(0)
+  b.draft?.points = "17"
+  b.draft?.pasos[0] = 1
+  let data = try JSONEncoder().encode(b)
+  b = try JSONDecoder().decode(Book.self, from: data)
+  assert(b.game.score(0) == 42 && b.game.score(1) == 38)
+  b.commit()
+  assert(b.game.score(0) == 84)
+  b.begin(1)
+  b.draft?.points = "165"
+  b.commit()
+  assert(b.game.wins(1) == 1)
+  b.begin(0, 3)
+  b.draft?.points = "12"
+  b.commit()
+  assert(b.game.wins(1) == 0)
+  b.begin(0)
+  b.draft?.points = "110"
+  b.commit()
+  b.begin(0)
+  b.draft?.extras[0] = 1
+  b.commit()
+  assert(b.draft != nil)
+  b.draft?.extras[0] = 0
+  b.draft?.points = "9"
+  b.commit()
+  assert(b.game.wins(0) == 1)
+  b.next()
+  assert(b.game.prior == [1, 0] && b.history.count == 1)
+  b.game.forced = 1
+  b.next()
+  assert(b.game.prior == [1, 1])
+  b.game.forced = 0
+  assert(b.game.complete)
+  b.next()
+  assert(b.game.prior == [0, 0] && b.history.count == 3 && b.game.names[0] == "Azul")
+  for best in [1, 3, 5, 7, 9] {
+    b.next(Rules(best: best))
+    for k in 1...b.game.rules.required {
+      b.game.forced = 1
+      assert(b.game.complete == (k == best / 2 + 1))
+      b.next()
+    }
+    assert(b.game.prior == [0, 0])
+  }
+  print("Score, recovery, bonuses, correction, history and series passed")
+}
+try checkBook()
