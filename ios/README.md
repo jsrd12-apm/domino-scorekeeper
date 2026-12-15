@@ -1,0 +1,27 @@
+# Dominó for iPhone
+
+Open Domino.xcodeproj and select the Domino scheme. The simulator needs no development team. For device distribution, assign a team and registered bundle identifier, configure signing and match the App Store Connect record before archiving. This project does not modify the Pages build.
+
+## Paper scorecard
+
+Tap a column or Anotar to score. Names are optional. Tap a team heading to rename it and add players. Tap an existing line to correct it. The ellipsis menu includes new game, score sharing, and cumulative display. A dismissed draft resumes from the ledger. Cancel discards it. The current game counts immediately toward a series. A correction changes that contribution until the next game archives the result.
+
+Choose Nueva partida o serie for a single game, best of 3, 5, 7 or 9, or a three-game four-person rotation. The tournament fixes the roster for its duration. Each player pairs with each other player once. Historial groups players by trimmed, case-insensitive name, so use distinct names. Standings sort by wins, point differential and name.
+
+Local JSON files are independent of the web app. There is no automatic migration, cloud sync or photo counting.
+
+## Practice rules
+
+Double six, seven tiles each. Two seats with draw or block, or four seats with opposite partners. The highest dealt double starts. Without doubles, use a highest pip tile. A blocked hand compares side pip totals and awards the lower side its opponents' remaining pips. A tie scores zero. No automatic special bonuses. Scores accumulate until leaving the table. These are practice defaults, separate from house rules on the paper ledger.
+
+Levels use random legal moves, high pips, strategic weights, then 12 or 48 sampled deals per decision. Sampling uses the acting hand, public chain, passes and remaining counts. It is approximate and does not guarantee stronger play on each deal. Hints and reviews use strategic weights. Repasar lists moves and alternatives. Practice saves separately, with one-step undo before the hand ends.
+
+## Checks
+
+From ios on macOS, run the following commands. Use an available iPhone simulator ID for the UI suite.
+
+```sh
+swiftc -O -assert-config Debug Domino/Score.swift Domino/Table.swift Tests/main.swift -o "$TMPDIR/domino-check"
+"$TMPDIR/domino-check"
+xcodebuild test -project Domino.xcodeproj -scheme Domino -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+```

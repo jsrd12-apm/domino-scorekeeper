@@ -96,19 +96,35 @@ struct Setup: View {
   @Binding var r: Rules
   @Environment(\.dismiss) var close
   @State var confirm = false
+  @State var rotating = false
+  @State var roster = ["", "", "", ""]
+  var clean: [String] { roster.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } }
   var body: some View {
     NavigationStack {
       Form {
+        Picker("Meta rápida", selection: $r.target) {
+          ForEach([100, 150, 200, 250], id: \.self) { Text(String($0)).tag($0) }
+          if ![100, 150, 200, 250].contains(r.target) { Text(String(r.target)).tag(r.target) }
+        }.pickerStyle(.segmented)
+        Toggle("Torneo · rotar parejas", isOn: $rotating)
+        if rotating {
+          Section("Cuatro jugadores · tres partidas") {
+            ForEach(0..<4, id: \.self) { i in TextField("Jugador \(i+1)", text: $roster[i]) }
+          }
+        }
         Stepper("Meta · \(r.target)", value: $r.target, in: 50...500)
-        Picker("Formato", selection: $r.best) {
-          Text("Única").tag(1)
-          ForEach([3, 5, 7, 9], id: \.self) { Text("Mejor de \($0)").tag($0) }
+        if !rotating {
+          Picker("Formato", selection: $r.best) {
+            Text("Única").tag(1)
+            ForEach([3, 5, 7, 9], id: \.self) { Text("Mejor de \($0)").tag($0) }
+          }
         }
         Stepper("Paso Corrido · \(r.paso)", value: $r.paso, in: 5...100)
         Stepper("Bono · \(r.extra)", value: $r.extra, in: 1...50)
         Toggle("Limitar bonos a la meta", isOn: $r.strict)
         Button("Empezar") {
-          if (!b.game.hands.isEmpty && b.game.winner == nil) || b.draft != nil
+          if b.game.rotation != nil || (!b.game.hands.isEmpty && b.game.winner == nil)
+            || b.draft != nil
             || (b.game.prior != [0, 0] && !b.game.complete)
             || (b.game.winner != nil && !b.game.complete)
           {
@@ -117,6 +133,7 @@ struct Setup: View {
             start()
           }
         }
+        .disabled(rotating && (clean.contains("") || Set(clean.map { $0.lowercased() }).count < 4))
       }.navigationTitle("Nueva partida").toolbar { Button("Cancelar") { close() } }
         .confirmationDialog(
           "Se perderán la partida sin terminar y el progreso de la serie.", isPresented: $confirm,
@@ -125,7 +142,9 @@ struct Setup: View {
     }
   }
   func start() {
+    if rotating { r.best = 1 }
     b.next(r)
+    if rotating { b.rotate(Rotation(roster: clean)) }
     close()
   }
 }
@@ -134,9 +153,22 @@ struct Records: View {
   var body: some View {
     NavigationStack {
       List {
+        if let id = b.game.rotation?.id { ranking("Torneo actual", b.standings(id)) }
+        if !b.standings().isEmpty { ranking("Jugadores", b.standings()) }
         Section("Actual") { row(b.game) }
         Section("Anteriores") { ForEach(b.history) { row($0) } }
       }.navigationTitle("Historial")
+    }
+  }
+  func ranking(_ title: String, _ rows: [Standing]) -> some View {
+    Section(title + " · Victorias / partidas · Diferencia") {
+      ForEach(rows) { row in
+        HStack {
+          Text(row.id)
+          Spacer()
+          Text("\(row.wins) / \(row.games)    ·    \(row.difference)").monospacedDigit()
+        }
+      }
     }
   }
   func row(_ g: Game) -> some View {

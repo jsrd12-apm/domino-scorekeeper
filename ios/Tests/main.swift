@@ -77,3 +77,13 @@ for mode in 0...2 {
   }
 }
 print("120 practice deals passed")
+var cup = Book()
+let r = Rotation(roster: ["A", "B", "C", "D"])
+cup.rotate(r)
+for partner in ["B", "C", "D"] {
+  assert(cup.game.players[1] == partner)
+  cup.game.forced = 0
+  cup.next()
+}
+assert(cup.standings(r.id).first?.wins == 3 && cup.game.rotation?.id != r.id)
+print("Three pairings and rankings passed")

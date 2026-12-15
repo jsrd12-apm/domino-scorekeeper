@@ -57,6 +57,13 @@ struct Paper: View {
   var body: some View {
     NavigationStack {
       VStack(spacing: 6) {
+        if let r = g.rotation {
+          Text("Torneo · Ronda \(r.round+1) de 3").bold()
+          if r.round == 2 && g.winner != nil {
+            Text(b.standings(r.id).map { "\($0.id) \($0.wins)" }.joined(separator: " · ")).font(
+              .caption)
+          }
+        }
         if g.rules.best > 1 {
           Text(g.series).font(.title3.bold()).monospacedDigit().accessibilityIdentifier("series")
         }
@@ -64,7 +71,7 @@ struct Paper: View {
           ForEach(0..<2, id: \.self) { i in
             VStack(spacing: 0) {
               Button {
-                teams = true
+                teams = g.rotation == nil
               } label: {
                 Text(g.names[i]).font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.55)
               }
@@ -80,7 +87,11 @@ struct Paper: View {
           Text(
             "\(g.names[winner]) · \(g.complete && g.rules.best>1 ? "Serie ganada":"Partida ganada")"
           ).bold().foregroundStyle(ink[winner])
-          Button(g.complete ? "Revancha" : "Siguiente partida") { b.next() }.buttonStyle(
+          Button(
+            g.rotation != nil
+              ? (g.rotation?.round == 2 ? "Repetir torneo" : "Rotar parejas")
+              : (g.complete ? "Revancha" : "Siguiente partida")
+          ) { b.next() }.buttonStyle(
             .borderedProminent)
         }
         ledger
@@ -119,7 +130,9 @@ struct Paper: View {
           ToolbarItem(placement: .principal) { Text("Dominó · A \(g.rules.target)").bold() }
           ToolbarItem(placement: .topBarTrailing) {
             Menu {
-              Button("Editar equipos", systemImage: "pencil") { teams = true }
+              if g.rotation == nil {
+                Button("Editar equipos", systemImage: "pencil") { teams = true }
+              }
               Button("Nueva partida o serie", systemImage: "plus") {
                 options = g.rules
                 setup = true

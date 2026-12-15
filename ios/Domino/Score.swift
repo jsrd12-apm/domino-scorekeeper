@@ -18,6 +18,7 @@ struct Game: Codable, Identifiable {
   var id = UUID(), date = Date(), names = ["Nosotros", "Ellos"], players = ["", "", "", ""],
     rules = Rules(), prior = [0, 0], hands = [Hand]()
   var forced: Int?
+  var rotation: Rotation?
   func score(_ i: Int) -> Int { hands.reduce(0) { $0 + $1.value(i, rules) } }
   var winner: Int? {
     if let forced { return forced }
@@ -62,6 +63,10 @@ struct Book: Codable {
     let current = game
     if current.winner != nil { history.insert(current, at: 0) }
     game = Game(names: current.names, players: current.players, rules: rules ?? current.rules)
+    if rules == nil, var r = current.rotation {
+      if r.round < 2 { r.round += 1 } else { r = Rotation(roster: r.roster) }
+      rotate(r)
+    }
     if rules == nil && !current.complete { game.prior = [current.wins(0), current.wins(1)] }
     cancel()
   }
@@ -74,4 +79,42 @@ struct Storage<T: Codable> {
     return try JSONDecoder().decode(T.self, from: Data(contentsOf: url))
   }
   func save(_ value: T) throws { try JSONEncoder().encode(value).write(to: url, options: .atomic) }
+}
+struct Rotation: Codable {
+  var id = UUID()
+  var roster: [String]
+  var round = 0
+  init(roster: [String]) { self.roster = roster }
+  var players: [String] { [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]][round].map { roster[$0] } }
+}
+struct Standing: Identifiable {
+  var id: String, wins = 0, games = 0, difference = 0
+}
+extension Book {
+  func standings(_ tournament: UUID? = nil) -> [Standing] {
+    var rows = [String: Standing]()
+    for g in [game] + history {
+      guard let w = g.winner, tournament == nil || tournament == g.rotation?.id else { continue }
+      for i in 0..<4 {
+        let name = g.players[i].trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { continue }
+        let key = name.lowercased()
+        var row = rows[key] ?? Standing(id: name)
+        row.games += 1
+        if w == i / 2 { row.wins += 1 }
+        row.difference += g.score(i / 2) - g.score(1 - i / 2)
+        rows[key] = row
+      }
+    }
+    return rows.values.sorted { a, b in
+      if a.wins != b.wins { return a.wins > b.wins }
+      if a.difference != b.difference { return a.difference > b.difference }
+      return a.id < b.id
+    }
+  }
+  mutating func rotate(_ r: Rotation) {
+    game.rotation = r
+    game.players = r.players
+    game.names = [r.players[0] + " y " + r.players[1], r.players[2] + " y " + r.players[3]]
+  }
 }
