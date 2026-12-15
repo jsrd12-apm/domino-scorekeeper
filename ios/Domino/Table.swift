@@ -158,6 +158,26 @@ struct Table: Codable {
     let used = line.filter { $0[0] != $0[1] && $0.contains(v) }.count
     return used == 4 ? v : nil
   }
+  // A double can leave an end unchanged. Only an unseen non-double can turn it.
+  // Check both ends after the play, using no hidden hands or stock contents.
+  private func protectedFinish(_ move: Move) -> (end: Int, tile: Tile)? {
+    guard hands[turn].count == 2, !line.isEmpty,
+      let last = hands[turn].first(where: { $0 != move.tile })
+    else { return nil }
+    var open = ends
+    let index = move.left ? 0 : 1
+    open[index] = move.tile.other(open[index])
+    let seen = Set(hands[turn] + line.map { Tile($0[0], $0[1]) })
+    for end in open where last.matches(end) {
+      if !Tile.all.contains(where: { $0.a != $0.b && $0.matches(end) && !seen.contains($0) }) {
+        return (end, last)
+      }
+    }
+    return nil
+  }
+  private var othersNeedTwoTurns: Bool {
+    hands.indices.allSatisfy { $0 == turn || hands[$0].count >= 2 }
+  }
   func rank(_ m: Move, _ level: Int) -> Int {
     let t = m.tile
     if level <= 1 || line.isEmpty { return t.sum }
@@ -173,6 +193,11 @@ struct Table: Codable {
     let choices = moves
     guard choices.count > 1 else { return choices.first }
     if level == 0 { return choices.randomElement() }
+    if level >= 2, hands[turn].count == 2, othersNeedTwoTurns,
+      let finish = choices.first(where: { protectedFinish($0) != nil })
+    {
+      return finish
+    }
     var scores = choices.map { rank($0, level) }
     if level >= 3 {
       for _ in 0..<(level == 3 ? 12 : 48) {
@@ -196,6 +221,13 @@ struct Table: Codable {
     }
     if hands[turn].count == 1 { return "Con esta ficha cierras la mano." }
     let v = m.tile.other(ends[m.left ? 0 : 1])
+    if let finish = protectedFinish(m) {
+      let lead = "Nadie puede cerrar el \(finish.end)."
+      if othersNeedTwoTurns {
+        return lead + " En tu próximo turno sales con el \(finish.tile.label)."
+      }
+      return lead + " Si te vuelve el turno, sales con el \(finish.tile.label)."
+    }
     if let risk = vulnerableDouble(m) {
       return "Si cierran el \(risk), el \(risk)·\(risk) queda muerto."
     }

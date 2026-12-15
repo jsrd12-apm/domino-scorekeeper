@@ -267,3 +267,67 @@ func checkDobleMuerto() {
   print("Doble muerto, saved connector and mirrored ends passed")
 }
 checkDobleMuerto()
+
+func checkProtectedFinish() {
+  var t = Table(4, false)
+  t.turn = 0
+  t.line = [
+    [5,5],[5,0],[0,1],[1,4],[4,5],[5,1],[1,6],[6,5],[5,3],[3,6],
+    [6,6],[6,2],[2,3],[3,4],[4,4],[4,2],[2,1],[1,3],[3,3],[3,0],
+  ]
+  t.hands[0] = [Tile(0,6), Tile(2,5)]
+  let safe = Move(tile: Tile(0,6), left: false)
+  let risky = Move(tile: Tile(2,5), left: true)
+  let unseen = Tile.all.filter { tile in
+    !t.hands[0].contains(tile) && !t.line.contains { Tile($0[0], $0[1]) == tile }
+  }
+  assert(unseen.count == 6 && t.ends == [5,0])
+  var deals = 0, finishes = 0, passes = 0, playable = 0
+  func replies(_ state: Table, _ guaranteed: Bool) {
+    assert(!state.done)
+    if state.turn == 0 {
+      if guaranteed {
+        assert(state.ends.contains(5) && state.moves.first?.tile == Tile(2,5))
+        var won = state
+        won.play(state.moves.first)
+        assert(won.done && won.winner == 0)
+        finishes += 1
+      } else if state.moves.isEmpty { passes += 1 } else { playable += 1 }
+      return
+    }
+    let choices: [Move?] = state.moves.isEmpty ? [nil] : state.moves.map { Optional($0) }
+    for move in choices {
+      var next = state
+      next.play(move)
+      replies(next, guaranteed)
+    }
+  }
+  func deal(_ seat: Int, _ pool: [Tile]) {
+    if seat == 3 {
+      t.hands[seat] = pool
+      deals += 1
+      for level in 2...4 { assert(t.choose(level) == safe) }
+      for move in [safe, risky] {
+        var next = t
+        next.play(move)
+        replies(next, move == safe)
+      }
+      return
+    }
+    for a in pool.indices {
+      for b in pool.indices where b > a {
+        t.hands[seat] = [pool[a], pool[b]]
+        deal(seat + 1, pool.indices.filter { $0 != a && $0 != b }.map { pool[$0] })
+      }
+    }
+  }
+  deal(1, unseen)
+  assert(deals == 90 && finishes >= deals && passes > 0 && playable > 0)
+  assert(t.explain(safe).contains("cerrar el 5") && t.explain(safe).contains("2·5"))
+  t.line = t.line.reversed().map { [$0[1],$0[0]] }
+  assert(t.choose(2) == Move(tile: safe.tile, left: true))
+  t.hands[1].removeLast()
+  assert(t.explain(Move(tile: safe.tile, left: true)).contains("Si te vuelve"))
+  print("Protected finish passed:", deals, "deals,", finishes, "winning branches. Alternative:", passes, "passes,", playable, "playable")
+}
+checkProtectedFinish()
