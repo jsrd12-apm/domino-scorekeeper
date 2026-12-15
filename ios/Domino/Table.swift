@@ -1,6 +1,11 @@
 import CoreGraphics
 import Foundation
 
+enum DuelSize: Int, Codable {
+  case seven = 7
+  case fourteen = 14
+}
+
 struct Tile: Codable, Hashable {
   let a: Int, b: Int
   init(_ x: Int, _ y: Int) {
@@ -35,11 +40,12 @@ struct Table: Codable {
   var done = false, winner: Int?, award = 0
   var count: Int { hands.count }
   var names: [String] { count == 2 ? ["Tú", "Rival"] : ["Tú", "Rival 1", "Compañero", "Rival 2"] }
-  init(_ n: Int, _ rob: Bool) {
+  init(_ n: Int, _ rob: Bool, duelSize: DuelSize = .seven) {
     let deck = Tile.all.shuffled()
-    hands = (0..<n).map { Array(deck.dropFirst($0 * 7).prefix(7)) }
-    stock = Array(deck.dropFirst(n * 7))
-    draw = n == 2 && rob
+    let handSize = n == 2 ? duelSize.rawValue : 7
+    hands = (0..<n).map { Array(deck.dropFirst($0 * handSize).prefix(handSize)) }
+    stock = Array(deck.dropFirst(n * handSize))
+    draw = n == 2 && rob && !stock.isEmpty
     missing = Array(repeating: [], count: n)
     turn = hands.indices.max { highest($0) < highest($1) } ?? 0
   }
@@ -248,5 +254,32 @@ struct ChainLayout {
       directions.append(verticalRun ? CGPoint(x: 0, y: sign) : CGPoint(x: dx, y: 0))
     }
     for piece in pieces { bounds = bounds.union(piece.bounds) }
+  }
+}
+
+struct Training: Codable {
+  var seats = 4, draw = false, levels = [0, 1, 2, 1], tips = true
+  // Absent in older practice saves. Keep the seven-tile draw preference
+  // separate so it survives switching to a full deal or to partners.
+  private var savedDuelSize: DuelSize?
+  var duelSize: DuelSize {
+    get { savedDuelSize ?? .seven }
+    set { savedDuelSize = newValue }
+  }
+  var table: Table?, previous: Table?, past = [Table]()
+  var totals = [0, 0]
+  mutating func deal() {
+    if let table, table.done {
+      past.insert(table, at: 0)
+      if let i = table.winner { totals[i] += table.award }
+    }
+    previous = nil
+    table = Table(seats, draw, duelSize: duelSize)
+  }
+  mutating func leave() {
+    if let table, table.done { past.insert(table, at: 0) }
+    table = nil
+    previous = nil
+    totals = [0, 0]
   }
 }

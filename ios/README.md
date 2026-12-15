@@ -14,7 +14,7 @@ Local JSON files are independent of the web app. There is no automatic migration
 
 ## Practice rules
 
-Double six, seven tiles each. Two seats with draw or block, or four seats with opposite partners. The highest dealt double starts. Without doubles, use a highest pip tile. A blocked hand compares side pip totals and awards the lower side its opponents' remaining pips. A tie scores zero. No automatic special bonuses. Scores accumulate until leaving the table. These are practice defaults, separate from house rules on the paper ledger.
+In Práctica → 1 contra 1, choose 7 fichas (draw or block) or 14 fichas (all 28 tiles dealt, no stock, pass when blocked). In the full deal the double six always opens. The choice persists across hands and relaunches. 2 contra 2 always deals seven tiles to each of four players with opposite partners. The highest dealt double starts. Without doubles, use a highest pip tile. A blocked hand compares side pip totals and awards the lower side its opponents' remaining pips. A tie scores zero. No automatic special bonuses. Scores accumulate until leaving the table. These are practice defaults, separate from house rules on the paper ledger.
 
 Práctica uses a top-down table. Other seats show tile backs and counts. Gold identifies the last play and mint shows playable tiles. Bots wait two seconds before each action, pausing during review or when practice is inactive. Tap a playable tile to play it, or choose an illuminated end if both fit. Dragging directly to an end also works. Ver pista marks the suggested tile and end in gold and explains the move. Doubles cross the run, except that a double at a corner can start a parallel branch.
 

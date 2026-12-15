@@ -59,14 +59,25 @@ func checkBook() throws {
   print("Score, recovery, bonuses, correction, history and series passed")
 }
 try checkBook()
-for mode in 0...2 {
+for mode in 0...3 {
   for trial in 0..<40 {
-    var t = Table(mode == 0 ? 4 : 2, mode == 2)
+    var t = Table(mode == 0 ? 4 : 2, mode >= 2, duelSize: mode == 3 ? .fourteen : .seven)
+    if mode == 3 {
+      assert(t.hands.map(\.count) == [14, 14] && !t.draw && t.stock.isEmpty)
+      assert(t.moves.map(\.tile) == [Tile(6, 6)])
+      assert(Set(t.hands.flatMap { $0 }) == Set(Tile.all))
+    }
     var steps = 0
     while !t.done {
       let m = t.choose(trial < 5 ? trial : trial % 3)
       assert(m == nil ? t.moves.isEmpty : t.moves.contains(m!))
+      let before = t.turn
       t.play(m)
+      if mode == 3 {
+        assert(!t.canDraw && t.stock.isEmpty && t.turn == 1 - before)
+        assert(t.log.last?.text != "Roba")
+        if m == nil { assert(t.log.last?.text == "Paso") }
+      }
       steps += 1
       assert(steps < 150)
       let tiles = t.hands.flatMap { $0 } + t.stock + t.line.map { Tile($0[0], $0[1]) }
@@ -77,7 +88,7 @@ for mode in 0...2 {
     if let side = t.winner { assert(t.award == t.pips(1 - side)) }
   }
 }
-print("120 practice deals passed")
+print("160 practice deals passed")
 var cup = Book()
 let r = Rotation(roster: ["A", "B", "C", "D"])
 cup.rotate(r)
@@ -184,3 +195,36 @@ for side in [true, false] {
   checkLayout(t)
 }
 print("Parallel run-offs from end doubles passed on both branches")
+
+func checkDuelSize() throws {
+  let old = Data(
+    #"{"seats":2,"draw":true,"levels":[0,1,2,1],"tips":true,"past":[],"totals":[0,0]}"#.utf8)
+  var training = try JSONDecoder().decode(Training.self, from: old)
+  assert(training.duelSize == .seven)
+  training.deal()
+  assert(training.table!.stock.count == 14 && training.table!.draw)
+  training.leave()
+  training.duelSize = .fourteen
+  training.deal()
+  let initial = training.table!.hands
+  training = try JSONDecoder().decode(Training.self, from: JSONEncoder().encode(training))
+  assert(training.duelSize == .fourteen && training.table!.hands == initial)
+  assert(!training.table!.canDraw && !training.table!.draw)
+  var game = training.table!
+  while !game.done { game.play(game.choose(1)) }
+  training.table = game
+  training.deal()
+  assert(training.table!.hands.map(\.count) == [14, 14] && training.past.count == 1)
+  assert(training.totals.reduce(0, +) == game.award)
+  training.leave()
+  training.seats = 4
+  training.deal()
+  assert(training.table!.hands.map(\.count) == [7, 7, 7, 7] && !training.table!.draw)
+  training.leave()
+  training.seats = 2
+  training.duelSize = .seven
+  training.deal()
+  assert(training.table!.canDraw && training.table!.hands.map(\.count) == [7, 7])
+  print("Seven and fourteen tiles, old saves, resume, redeal, rotation and draw preference passed")
+}
+try checkDuelSize()

@@ -1,24 +1,5 @@
 import SwiftUI
 
-struct Training: Codable {
-  var seats = 4, draw = false, levels = [0, 1, 2, 1], tips = true
-  var table: Table?, previous: Table?, past = [Table]()
-  var totals = [0, 0]
-  mutating func deal() {
-    if let table, table.done {
-      past.insert(table, at: 0)
-      if let i = table.winner { totals[i] += table.award }
-    }
-    previous = nil
-    table = Table(seats, draw)
-  }
-  mutating func leave() {
-    if let table, table.done { past.insert(table, at: 0) }
-    table = nil
-    previous = nil
-    totals = [0, 0]
-  }
-}
 struct Practice: View {
   @Binding var atTable: Bool
   @StateObject var saved = Saved(
@@ -87,7 +68,17 @@ struct Practice: View {
           Text("1 contra 1").tag(2)
           Text("2 contra 2").tag(4)
         }.pickerStyle(.segmented)
-        if saved.value.seats == 2 { Toggle("Robar hasta poder jugar", isOn: $saved.value.draw) }
+        if saved.value.seats == 2 {
+          Picker("Fichas por jugador", selection: $saved.value.duelSize) {
+            Text("7 fichas").tag(DuelSize.seven)
+            Text("14 fichas").tag(DuelSize.fourteen)
+          }.pickerStyle(.segmented)
+          if saved.value.duelSize == .seven {
+            Toggle("Robar hasta poder jugar", isOn: $saved.value.draw)
+          } else {
+            Text("14 fichas por jugador · Sin pozo").font(.subheadline).foregroundStyle(.secondary)
+          }
+        }
       }
       Section("Dificultad") {
         if saved.value.seats == 4 {
@@ -103,7 +94,9 @@ struct Practice: View {
         Button("Empezar partida") { saved.value.deal() }.font(.headline)
       } footer: {
         Text(
-          "Siete fichas por jugador. Sale el doble mayor o, si no hay dobles, la ficha de mayor valor. En tranca gana el equipo con menos puntos. Se anotan los puntos del rival."
+          saved.value.seats == 2 && saved.value.duelSize == .fourteen
+            ? "Sale el doble seis. Si no puedes jugar, pasas. En tranca gana quien tenga menos puntos y se anota los del rival."
+            : "Siete fichas por jugador. Sale el doble mayor o, si no hay dobles, la ficha de mayor valor. En tranca gana quien tenga menos puntos. Se anotan los puntos del rival."
         )
       }
       if !saved.value.past.isEmpty {

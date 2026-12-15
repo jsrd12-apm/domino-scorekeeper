@@ -13,7 +13,7 @@ private struct BoardMap {
     let h = size.height
     let horizontal = w > h * 1.35
     let n = max(1, t.hands[0].count)
-    let cols = horizontal ? (n > 12 ? 7 : 4) : 7
+    let cols = horizontal && n <= 8 ? 4 : 7
     columns = cols
     let rows = ceil(CGFloat(n) / CGFloat(cols))
     let side = horizontal ? min(300, w * 0.4) : w
@@ -190,7 +190,7 @@ struct PracticeBoard: View {
       Rack(
         name: table.names[i], count: table.hands[i].count, active: table.turn == i && !table.done,
         last: table.log.last?.seat == i,
-        width: top ? min(210, w.width - 80) : min(155, w.height - 50)
+        width: top ? min(266, w.width - 80) : min(155, w.height - 50)
       )
       .scaleEffect(small ? 0.76 : 1)
       .rotationEffect(.degrees(top ? 0 : i == 1 ? 90 : -90))

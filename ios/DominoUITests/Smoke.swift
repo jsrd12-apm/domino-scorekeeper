@@ -94,4 +94,40 @@ final class Smoke: XCTestCase {
     XCTAssertEqual(app.steppers.count, 0)
   }
 
+  func testFourteenTiles() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-testDomino", UUID().uuidString]
+    app.launch()
+    app.tabBars.buttons["Práctica"].tap()
+    XCTAssertFalse(app.buttons["14 fichas"].exists)
+    app.buttons["1 contra 1"].tap()
+    let draw = app.switches["Robar hasta poder jugar"].firstMatch
+    XCTAssertTrue(draw.waitForExistence(timeout: 4))
+    draw.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    XCTAssertEqual(draw.value as? String, "1")
+    app.buttons["14 fichas"].tap()
+    XCTAssertFalse(draw.exists)
+    XCTAssertTrue(app.staticTexts["14 fichas por jugador · Sin pozo"].exists)
+    app.buttons["Empezar partida"].tap()
+    let tiles = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tile-'"))
+    XCTAssertTrue(app.staticTexts["Tu turno"].waitForExistence(timeout: 10))
+    XCTAssertEqual(tiles.count, 14)
+    XCTAssertFalse(app.buttons["Robar"].exists)
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "Duel14"
+    shot.lifetime = .keepAlways
+    add(shot)
+    app.terminate()
+    app.launch()
+    app.tabBars.buttons["Práctica"].tap()
+    XCTAssertTrue(app.staticTexts["Tu turno"].waitForExistence(timeout: 6))
+    XCTAssertEqual(tiles.count, 14)
+    app.buttons["Salir"].tap()
+    app.buttons["Salir"].firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["14 fichas por jugador · Sin pozo"].waitForExistence(timeout: 5))
+    app.buttons["7 fichas"].tap()
+    XCTAssertTrue(draw.waitForExistence(timeout: 4))
+    XCTAssertEqual(draw.value as? String, "1")
+  }
 }
