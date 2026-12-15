@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 func checkBook() throws {
@@ -115,3 +116,41 @@ func checkPasses() throws {
   print("Legacy scores and all four pass settings passed")
 }
 try checkPasses()
+
+func checkLayout(_ t: Table) {
+  for radius: CGFloat in [4.5, 5.5, 7.5, 10.5] {
+    let l = ChainLayout(t, radius: radius)
+    assert(l.pieces.count == t.line.count)
+    let ordered = l.pieces.sorted { $0.index < $1.index }
+    for (i, p) in ordered.enumerated() {
+      if t.line[i][0] == t.line[i][1] { assert(p.vertical) }
+      if i > 0 { assert(ordered[i - 1].bounds.insetBy(dx: -0.01, dy: -0.01).intersects(p.bounds)) }
+      for q in ordered.prefix(i) {
+        let overlap = p.bounds.intersection(q.bounds)
+        assert(overlap.isEmpty)
+      }
+    }
+  }
+}
+var dual = Table(2, false)
+dual.turn = 0
+dual.hands = [[Tile(2, 5), Tile(3, 3)], [Tile(4, 5)]]
+dual.line = [[2, 2]]
+assert(dual.moves.count == 2)
+for left in [true, false] {
+  var t = dual
+  t.play(Move(tile: Tile(2, 5), left: left))
+  assert(t.ends == (left ? [5, 2] : [2, 5]))
+  assert(t.log.last?.placedLeft == left)
+}
+dual.line = [[2, 2], [2, 4], [4, 5]]
+assert(dual.moves.map(\.left) == [true, false])
+assert(dual.moves.allSatisfy { !dual.explain($0).isEmpty })
+for _ in 0..<80 {
+  var t = Table(4, false)
+  while !t.done {
+    t.play(t.moves.randomElement())
+    checkLayout(t)
+  }
+}
+print("Dual ends, bends, crosswise doubles and collision checks passed")

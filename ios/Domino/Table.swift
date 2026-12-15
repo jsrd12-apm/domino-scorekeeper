@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 struct Tile: Codable, Hashable {
@@ -18,6 +19,14 @@ struct Move: Codable, Equatable {
 }
 struct Step: Codable {
   var seat: Int, text: String, tip: String?
+  var move: Move?
+  // Build 1 recorded placement direction only in the move label.
+  var placedLeft: Bool? {
+    if let move { return move.left }
+    if text.hasSuffix("←") { return true }
+    if text.hasSuffix("→") { return false }
+    return nil
+  }
 }
 struct Table: Codable {
   var hands: [[Tile]], stock: [Tile], draw: Bool, turn = 0, passed = 0
@@ -48,7 +57,9 @@ struct Table: Codable {
     return hands[turn].flatMap { tile -> [Move] in
       var m = [Move]()
       if tile.matches(e[0]) { m.append(Move(tile: tile, left: true)) }
-      if e[1] != e[0] && tile.matches(e[1]) { m.append(Move(tile: tile, left: false)) }
+      if (turn == 0 || e[1] != e[0]) && tile.matches(e[1]) {
+        m.append(Move(tile: tile, left: false))
+      }
       return m
     }
   }
@@ -95,7 +106,7 @@ struct Table: Codable {
         winner = a == b ? nil : (a < b ? 0 : 1)
       }
     }
-    if record { log.append(Step(seat: who, text: text, tip: tip)) }
+    if record { log.append(Step(seat: who, text: text, tip: tip, move: move)) }
     if let winner { award = pips(1 - winner) }
     turn = (turn + 1) % count
   }
@@ -121,7 +132,7 @@ struct Table: Codable {
   }
   func rank(_ m: Move, _ level: Int) -> Int {
     let t = m.tile
-    if level <= 1 { return t.sum }
+    if level <= 1 || line.isEmpty { return t.sum }
     let v = t.other(ends[m.left ? 0 : 1])
     var score = t.sum + (t.a == t.b ? 5 : 0)
     score += hands[turn].filter { $0 != t && $0.matches(v) }.count * 3
@@ -150,13 +161,78 @@ struct Table: Codable {
     return choices[scores.indices.max { scores[$0] < scores[$1] }!]
   }
   func explain(_ m: Move) -> String {
-    guard !line.isEmpty else { return "Salida con la ficha de mayor prioridad." }
+    guard !line.isEmpty else {
+      return m.tile.a == m.tile.b
+        ? "Te toca abrir con el doble más alto." : "Sin dobles, abre con la ficha de más puntos."
+    }
+    if hands[turn].count == 1 { return "Con esta ficha cierras la mano." }
     let v = m.tile.other(ends[m.left ? 0 : 1])
     if missing[(turn + 1) % count].contains(v) {
       return "El rival pasó con \(v) abierto. Déjale ese extremo."
     }
     let support = hands[turn].filter { $0 != m.tile && $0.matches(v) }.count
-    if support > 0 { return "Conservas \(support) ficha(s) con \(v) para volver a jugar." }
+    if support > 0 {
+      let rest = support == 1 ? "otra ficha" : "\(support) fichas"
+      return "Abres el \(v) y conservas \(rest) con ese número."
+    }
+    if m.tile.a == m.tile.b { return "Sueltas un doble que solo encaja con el \(v)." }
     return "Descargas \(m.tile.sum) puntos y abres el \(v)."
+  }
+}
+
+// One unit is one square of a domino. Build the two arms from the original
+// lead so adding a tile at the front never reverses the rest of the chain.
+struct ChainLayout {
+  struct Piece {
+    let index: Int, center: CGPoint, vertical: Bool, reversed: Bool
+    var bounds: CGRect {
+      CGRect(
+        x: center.x - (vertical ? 0.5 : 1), y: center.y - (vertical ? 1 : 0.5),
+        width: vertical ? 1 : 2, height: vertical ? 2 : 1)
+    }
+  }
+  var pieces = [Piece]()
+  var tips = [CGPoint]()
+  var directions = [CGFloat]()
+  var bounds = CGRect.null
+  init(_ table: Table, radius: CGFloat = 5.5) {
+    let line = table.line
+    guard !line.isEmpty else { return }
+    let first = min(line.count - 1, table.log.filter { $0.placedLeft == true }.count)
+    let cross = line[first][0] == line[first][1]
+    pieces.append(Piece(index: first, center: .zero, vertical: cross, reversed: false))
+    for side in [-1, 1] {
+      let sign = CGFloat(side)
+      var dx = sign
+      var x = dx * (cross ? 0.5 : 1)
+      var y: CGFloat = 0
+      var previousDouble = cross
+      var i = first + side
+      while line.indices.contains(i) {
+        let double = line[i][0] == line[i][1]
+        let width: CGFloat = double ? 1 : 2
+        // A single turns the corner. A double always stands across its row.
+        if !double && x * dx + width > radius {
+          let mid = y + sign * (previousDouble ? 2 : 1.5)
+          pieces.append(
+            Piece(
+              index: i, center: CGPoint(x: x - dx * 0.5, y: mid), vertical: true, reversed: false))
+          x -= dx
+          dx = -dx
+          y = mid + sign * 0.5
+        } else {
+          pieces.append(
+            Piece(
+              index: i, center: CGPoint(x: x + dx * width / 2, y: y),
+              vertical: double, reversed: dx != sign))
+          x += dx * width
+        }
+        previousDouble = double
+        i += side
+      }
+      tips.append(CGPoint(x: x, y: y))
+      directions.append(dx)
+    }
+    for piece in pieces { bounds = bounds.union(piece.bounds) }
   }
 }
