@@ -26,6 +26,8 @@ final class Saved<T: Codable>: ObservableObject {
   }
 }
 @main struct DominoApp: App {
+  @StateObject private var room = GameRoom()
+  @State private var tab = 0
   @State private var atTable = false
   @StateObject var book = Saved(
     CommandLine.arguments.contains("-testDomino")
@@ -33,13 +35,23 @@ final class Saved<T: Codable>: ObservableObject {
       : "planilla", Book())
   var body: some Scene {
     WindowGroup {
-      TabView {
-        Paper(b: $book.value).tabItem { Label("Planilla", systemImage: "square.and.pencil") }
-        Practice(atTable: $atTable).tabItem { Label("Práctica", systemImage: "gamecontroller") }
-        Records(b: book.value).tabItem { Label("Historial", systemImage: "clock") }
+      TabView(selection: $tab) {
+        Paper(b: $book.value).tabItem { Label("Planilla", systemImage: "square.and.pencil") }.tag(0)
+        PlayHome(room: room) { tab = 2 }.tabItem { Label("Jugar", systemImage: "suit.club.fill") }.tag(1)
+        Practice(atTable: $atTable).tabItem { Label("Práctica", systemImage: "gamecontroller") }.tag(2)
+        Records(b: book.value).tabItem { Label("Historial", systemImage: "clock") }.tag(3)
       }.safeAreaInset(edge: .top) {
         if book.error { Text("No se pudo guardar o leer la planilla.").foregroundStyle(.red) }
       }
+      #if DEBUG
+      .overlay {
+        if CommandLine.arguments.contains("-testDomino") && CommandLine.arguments.contains("-testOnlineLayout") {
+          OnlineLayoutTest()
+        }
+      }
+      #endif
+      .onAppear { room.authenticate() }
+      .fullScreenCover(isPresented: $room.showing) { OnlineScreen(room: room) }
       .preferredColorScheme(atTable ? .dark : .light)
     }
   }

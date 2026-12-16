@@ -420,9 +420,11 @@ struct ChainLayout {
   var cornerDoubles = Set<Int>()
   var bounds = CGRect.null
   init(_ table: Table, radius: CGFloat = 5.5) {
-    let line = table.line
+    self.init(line: table.line, leftCount: table.log.filter { $0.placedLeft == true }.count, radius: radius)
+  }
+  init(line: [[Int]], leftCount: Int, radius: CGFloat = 5.5) {
     guard !line.isEmpty else { return }
-    let first = min(line.count - 1, table.log.filter { $0.placedLeft == true }.count)
+    let first = min(line.count - 1, leftCount)
     let cross = line[first][0] == line[first][1]
     pieces.append(Piece(index: first, center: .zero, vertical: cross, reversed: false))
     for side in [-1, 1] {

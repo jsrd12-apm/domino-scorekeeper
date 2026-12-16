@@ -31,3 +31,34 @@ xcodebuild test -project Domino.xcodeproj -scheme Domino -destination "platform=
 ```
 
 Run `bash Tests/Benchmark/run.sh` to compare Avanzado against the move policy at 8eae219 using 5,000 seeded deals with sides swapped (10,000 hands) and losing-side scoring.
+
+## Jugar online · 1.0 (6) source
+
+Use Jugar for offline Práctica, Jugar con amigos or Jugar en línea. The original Práctica tab is a shortcut. Planilla and Historial remain local. Game Center login UI is deferred until online entry. The private path uses the native invitation sheet in invite-only mode. Public search uses automatic matching with a group for each combination of rules and required human seats. Everyone must select the same options for public search. A two-person match can also use four seats with two bots. Choose the human count before searching. Bots fill the remaining places.
+
+The invitation sender hosts private tables. Public peers elect the same host by sorted Game Center game player ID. In the lobby, the host taps a seat to swap it or choose a partner. Sortear shuffles seats. Rotar parejas cycles through all three pairings. The host can change rules and seating before the first deal or after reaching the target. A change clears confirmations and scores. Every human confirms each deal. A tap based on a superseded revision is ignored. If someone else confirmed simultaneously, tap Estoy listo again. Bot seats are always ready.
+
+Your seat is at the bottom. Opposite seats form a team. Tap a legal face and choose an end, or draw/pass when blocked. The host enforces the turn limit using uptime. Expiry plays the first legal move, draws one tile or passes. Bots use the same actions after a short delay. Both scoring options reuse the practice rules. End-of-hand results show the remaining hands and points. Revancha starts from zero. There are no hints, undo or review in multiplayer.
+
+### Trust and limits
+
+- GKMatch uses reliable directed data. Only the host holds the deck, stock and complete live hands. Each peer receives its own rack and legal placements, public chain, counts and score, then all remaining hands at the end. No online saves. This is casual host authority. A modified host could inspect or alter the deal.
+- A disconnect or missed heartbeats stops play. Leave and start a fresh table. No automatic takeover, migration or recovery of a partial score.
+- Chat is preset-only for the whole table, in memory. Local mute hides messages. Restricted accounts cannot send or read chat. Safety actions open the player's Game Center profile on iOS 18 or later, or the local dashboard on iOS 17. Available reporting and blocking options depend on Apple. No in-app report is submitted.
+- No custom URLs, codes or spectators. A matchmaking group is not a private admission token with expiry. No independent rendezvous service or spectator relay exists. Use invitation routes offered by the system sheet. There is no separate Messages integration. SharePlay would require the additional Group Activities capability.
+- Apple references include [matchmaking UI and invitations](https://developer.apple.com/documentation/gamekit/gkmatchmakerviewcontroller), [real-time match delivery](https://developer.apple.com/documentation/gamekit/gkmatch), [communication restrictions](https://developer.apple.com/documentation/gamekit/gklocalplayer/ispersonalizedcommunicationrestricted) and [player profiles](https://developer.apple.com/documentation/gamekit/gkaccesspoint/trigger(player:handler:)).
+
+### Verification
+
+Run the existing score and practice checks above. From ios, run the additional multiplayer suite with assertions enabled.
+
+```sh
+swiftc -O -assert-config Debug Domino/Table.swift Domino/Online.swift Tests/Online/main.swift -o "$TMPDIR/domino-online-check"
+"$TMPDIR/domino-online-check"
+```
+
+Run the existing xcodebuild test command on a dedicated simulator under the simulator lock. It includes OnlineSmoke. The Debug-only local layout fixture calls the real dealer and renders the lobby and racks without Game Center. It cannot verify the network.
+
+Before distribution confirm the registered App ID, profile and signed app all authorize Game Center for T3U7HBNC96.com.jsrd12.dominoscorekeeper. Verify the internal-only App Store Connect path and owner assignment. Do not infer successful signing, upload or matchmaking from compilation.
+
+For physical validation use distinct authenticated accounts. Cancel and accept invitations with the app open and cold. Repeat with public search, two and four humans and mixed seats. Check opposite partners, simultaneous ready taps, rule changes, both rotations, correct private views, timeout, tap audio, final reveal and rematch. Check short and long names, portrait and landscape, VoiceOver, restricted accounts, chat arrival, unread, mute and profile actions. Disconnect a guest and then the host in separate matches and confirm play stops without changing saved practice or ledger data.

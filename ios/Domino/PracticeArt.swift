@@ -112,9 +112,10 @@ struct Rack: View {
     return "\(name), \(count) fichas" + (active ? ", juega" : last ? ", última jugada" : "")
   }
   let name: String, count: Int, active: Bool, last: Bool, width: CGFloat
+  var team: Color = .white
   var body: some View {
     let s = min(17, (width - CGFloat(max(0, count - 1)) * 2) / CGFloat(max(1, count)))
-    let color = active ? MesaColor.mint : (last ? MesaColor.gold : .white)
+    let color = active ? MesaColor.mint : (last ? MesaColor.gold : team)
     let lit = active || last
     VStack(spacing: 5) {
       HStack(spacing: 5) {

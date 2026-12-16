@@ -116,3 +116,7 @@ domino-build/
 ## License
 
 Free software, use at your own risk. No warranty. No data collected. All data is stored locally on the user's device.
+
+## Native iPhone app
+
+See the [native guide](ios/README.md) for Planilla, Práctica, Game Center multiplayer, limitations and verification steps.
