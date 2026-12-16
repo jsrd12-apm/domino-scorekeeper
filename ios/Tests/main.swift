@@ -431,16 +431,119 @@ func checkPracticePoints() throws {
   for rule in [PracticeScoring.losing, .all] {
     for tied in [true,false] {
       var b = Table(2,false)
-      b.turn = 0
+      b.turn = 1
       b.line = [[6,6]]
       b.hands = [[Tile(0,4)], [Tile(1,tied ? 3 : 2)]]
       b.scoring = rule
       b.play(nil)
       b.play(nil)
       assert(b.finishName == "Tranque" && b.done && !b.stock.isEmpty)
-      assert(tied ? (b.winner == nil && b.award == 0) : (b.winner == 1 && b.award == (rule == .all ? 7 : 4)))
+      assert(tied ? (b.winningSeat == 0 && b.award == (rule == .all ? 8 : 4)) : (b.winner == 1 && b.award == (rule == .all ? 7 : 4)))
     }
   }
   print("Practice scoring, completed-hand integrity, persistence, ties and stock exclusion passed")
 }
 try checkPracticePoints()
+
+for rack in [[Tile(0,1)], [Tile(0,3)], [Tile(2,3)]] {
+  var t = Table(4,false)
+  assert(t.moves.map(\.tile) == [Tile(6,6)])
+  t.turn = 3
+  t.hands = [[Tile(1,2)], [Tile(0,0)], [Tile(5,5)], [Tile(6,6)] + rack]
+  t.play(t.moves.first, record: false)
+  assert(t.blocker == 3 && t.history.opened[3][6] == 1)
+  for _ in 0..<4 { t.play(nil, record: false) }
+  let seat = rack[0].sum <= 3 ? 3 : 0
+  assert(t.winningSeat == seat && t.winner == seat % 2)
+  var game = Training()
+  game.table = t
+  game.deal()
+  assert(game.table!.turn == seat && game.table!.moves.count == 7)
+  game.leave()
+  game.deal()
+  assert(game.table!.moves.map(\.tile) == [Tile(6,6)])
+}
+
+func checkDeals() {
+  var seed = DealSeed(x: 702)
+  var t = Table(4,false,leader: 0)
+  let own = [Tile(0,5),Tile(1,5),Tile(2,5),Tile(3,5),Tile(6,6),Tile(0,0),Tile(2,4)]
+  let pool = Tile.all.filter { !own.contains($0) }
+  t.hands = [own] + [0,7,14].map { Array(pool[$0..<($0+7)]) }
+  assert(t.choose(2)!.tile.matches(5))
+  assert(Deals(t.observation).total == 399072960)
+  let pick = t.observation.search(3, seed: 32)
+  t.hands.swapAt(1,3)
+  let again = t.observation.search(3, seed: 32)
+  assert(pick.samples == 60 && pick.move == again.move && pick.points == again.points)
+  let fallback = t.observation.search(4, seed: 11, limit: 0)
+  assert(fallback.samples == 0 && fallback.move == t.choose(2))
+  let unknown = [Tile(0,0),Tile(1,1),Tile(2,2)]
+  t.hands = [[Tile(6,6)]] + unknown.map { [$0] }
+  t.line = Tile.all.filter { !(unknown + t.hands[0]).contains($0) }.map { [$0.a,$0.b] }
+  t.missing[1] = [2]
+  t.missing[2] = [0]
+  let deals = Deals(t.observation)
+  assert(deals.total == 3)
+  var freq = [Tile:Int]()
+  for _ in 0..<3000 {
+    let world = deals.sample(using: &seed)!
+    assert(Set(world.hands.flatMap { $0 } + world.line.map { Tile($0[0],$0[1]) }) == Set(Tile.all))
+    assert(world.hands[1] != [Tile(2,2)] && world.hands[2] != [Tile(0,0)])
+    freq[world.hands[1][0],default: 0] += 1
+  }
+  assert(abs(freq[Tile(0,0)]! - 2000) < 120)
+  t.missing[3] = [1,2]
+  assert(Deals(t.observation).total == 1)
+  var duel = Table(2,true)
+  duel.turn = 0
+  duel.hands = [[Tile(5,5)] + Array(Tile.all.prefix(6)), Array(Tile.all.dropFirst(6).prefix(7))]
+  duel.stock = Tile.all.filter { !duel.hands.flatMap { $0 }.contains($0) }
+  duel.play(duel.moves.first)
+  let stockDeals = Deals(duel.observation)
+  for _ in 0..<50 {
+    let world = stockDeals.sample(using: &seed)!
+    assert(world.stock.contains(Tile(6,6)) && world.stock.count == 14)
+  }
+  print("Allocation counts, conditioned stock, privacy, free lead and deadline passed")
+}
+checkDeals()
+
+var replay = Table(4,false)
+for _ in 0..<12 {
+  let prior = replay.observation
+  let m = replay.moves.first
+  replay.play(m)
+  if m != nil {
+    let view = replay.before(replay.log.count-1)!
+    assert(view.line == prior.line && view.turn == prior.turn && view.missing == prior.missing)
+    assert(Set(view.hands[view.turn]) == Set(prior.hands[prior.turn]))
+    assert(view.hands.map(\.count) == prior.hands.map(\.count))
+    assert(view.log.isEmpty && view.history.opened == prior.history.opened)
+  }
+}
+replay.memory = nil
+assert(replay.history.last == replay.log.last(where: { $0.move != nil })?.seat)
+
+// Both exposed numbers are exhausted outside. Keep the last connector,
+// force three passes and then close on the following turn.
+var forcedLock = tacticsPosition(1, [Tile(1,2),Tile(2,3),Tile(0,0)],
+  [Tile(4,4),Tile(5,5),Tile(0,4),Tile(4,5),Tile(0,5),Tile(6,6)])
+assert(forcedLock.ends == [1,3])
+let headMove = forcedLock.choose(4)!
+assert(forcedLock.explain(headMove).contains("cabeza"))
+forcedLock.play(headMove)
+for _ in 0..<3 { assert(forcedLock.moves.isEmpty); forcedLock.play(nil) }
+forcedLock.play(forcedLock.choose(4))
+for _ in 0..<4 { forcedLock.play(nil) }
+assert(forcedLock.winningSeat == 0 && forcedLock.finishName == "Tranque")
+var partner = Table(4,false)
+partner.turn = 0
+partner.line = [[1,1]]
+partner.hands[0] = [Tile(1,2),Tile(1,3),Tile(4,5)]
+var info = PublicHistory()
+info.ends = [1,1]
+info.opened[2][2] = 1
+partner.memory = info
+assert(partner.choose(2)?.tile == Tile(1,2))
+assert(Tile(3,2).placement("Jugador 3") == "Última jugada: Jugador 3 · 2:3")

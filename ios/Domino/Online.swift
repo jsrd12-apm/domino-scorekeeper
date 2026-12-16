@@ -25,7 +25,7 @@ struct Options: Codable, Equatable {
   }
   // Partition automatic searches by the entire rule set and wire version.
   var group: Int {
-    600000 + format.rawValue * 10000 + humans * 1000 + target * 2 + seconds
+    700000 + format.rawValue * 10000 + humans * 1000 + target * 2 + seconds
       + (scoring == .all ? 1 : 0)
   }
 }
@@ -55,6 +55,7 @@ struct PublicTable: Codable {
   var line = [[Int]]()
   var leftCount = 0
   var turn = 0
+  var winningSeat: Int?
   var lastSeat: Int?
   var lastMove: Move?
   var notice = ""
@@ -160,7 +161,8 @@ struct Dealer {
       if state.phase == .finished { state.points = [0, 0] }
       let o = state.options
       var t = Table(
-        o.format.size, o.format == .draw, duelSize: o.format == .full ? .fourteen : .seven)
+        o.format.size, o.format == .draw, duelSize: o.format == .full ? .fourteen : .seven,
+        leader: state.phase == .result ? table?.winningSeat : nil)
       t.scoring = o.scoring
       state.stamp.hand = UUID()
       state.ready = []
@@ -191,8 +193,20 @@ struct Dealer {
     state.stamp.sequence += 1
     return true
   }
+  func botTurn(now: Double) -> (Stamp, Table)? {
+    guard !paused, state.phase == .playing, now >= deadline, let t = table,
+      !humans.contains(state.seats[t.turn]) else { return nil }
+    return (state.stamp, t.observation)
+  }
+  mutating func finishBot(_ move: Move?, stamp: Stamp, now: Double) -> Bool {
+    guard stamp == state.stamp, let (_, view) = botTurn(now: now),
+      move.map({ view.moves.contains($0) }) ?? view.moves.isEmpty else { return false }
+    advance(move, now: now, automatic: true)
+    return true
+  }
   mutating func tick(now: Double) -> Bool {
     guard !paused, state.phase == .playing, now >= deadline, let t = table else { return false }
+    guard humans.contains(state.seats[t.turn]) else { return false }
     advance(t.moves.first, now: now, automatic: true)
     return true
   }
@@ -206,6 +220,7 @@ struct Dealer {
       (automatic && humans.contains(state.seats[seat]) ? "Tiempo agotado · " : "")
       + (t.log.last?.text ?? "")
     if t.done {
+      if !t.comparison.isEmpty { state.notice += " · " + t.comparison }
       state.notice += " · \(t.finishName) · " + (t.winner == nil ? "Empate" : "+\(t.award)")
     }
     state.stamp.sequence += 1
@@ -217,6 +232,7 @@ struct Dealer {
     state.phase =
       !t.done ? .playing : (state.points.max()! >= state.options.target ? .finished : .result)
     state.counts = t.hands.map(\.count)
+    state.winningSeat = t.winningSeat
     state.turn = t.turn
     state.canDraw = t.canDraw
     state.line = t.line
@@ -251,6 +267,10 @@ struct Conversation {
     if messages.count > 60 { messages.removeFirst() }
     return true
   }
+}
+// Required envelope also partitions direct invitations, which bypass playerGroup.
+struct Wire7: Codable {
+  let dominoRD7: Packet
 }
 enum Packet: Codable {
   case hello

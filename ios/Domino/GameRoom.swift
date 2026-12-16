@@ -22,6 +22,7 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
   private var peers = [String: GKPlayer]()
   private var invitedBy: String?
   private var generation = UUID()
+  private var thinking: Task<Void, Never>?
   private var ticker: Task<Void, Never>?
   private var expiry = 0.0
   private var heard = [String: Double]()
@@ -77,6 +78,7 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
     }
   }
   func enter(_ friends: Bool) {
+    options = Options.stored ?? Options()
     options.friends = friends
     showing = true
     authenticate()
@@ -106,7 +108,10 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
   func player(_ player: GKPlayer, didRequestMatchWithRecipients recipients: [GKPlayer]) {
     guard !searching, match == nil, (1...3).contains(recipients.count) else { return }
     self.recipients = recipients
-    options = Options(format: recipients.count == 1 ? .draw : .pairs, humans: recipients.count + 1)
+    options = Options.stored ?? Options()
+    options.friends = true
+    options.humans = recipients.count + 1
+    if options.humans > 2 { options.format = .pairs }
     showing = true
   }
   func search() {
@@ -120,6 +125,7 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
     r.minPlayers = options.humans
     r.maxPlayers = options.humans
     r.defaultNumberOfPlayers = options.humans
+    options.persist()
     r.playerGroup = options.group
     if options.friends {
       if recipients.count == options.humans - 1 { r.recipients = recipients }
@@ -265,12 +271,21 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
       send(.hello, to: Array(peers.values))
     }
     if dealer?.tick(now: now) == true { broadcast() }
+    if thinking == nil, let (stamp, view) = dealer?.botTurn(now: now), let state = dealer?.state {
+      thinking = Task { [weak self] in
+        let decision = await view.background(3, scores: state.points, target: state.options.target)
+        guard !Task.isCancelled, let self else { return }
+        self.thinking = nil
+        let time = self.now
+        if self.dealer?.finishBot(decision.move, stamp: stamp, now: time) == true { self.broadcast() }
+      }
+    }
     let n = max(0, Int(ceil(expiry - now)))
     if remaining != n { remaining = n }
   }
   private func send(_ packet: Packet, to players: [GKPlayer]) {
     guard !stopped, let match, !players.isEmpty else { return }
-    do { try match.send(JSONEncoder().encode(packet), to: players, dataMode: .reliable) } catch {
+    do { try match.send(JSONEncoder().encode(Wire7(dominoRD7: packet)), to: players, dataMode: .reliable) } catch {
       pause()
     }
   }
@@ -286,7 +301,7 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
   }
   private func receive(data: Data, id: String) {
     guard !stopped, let sender = peers[id],
-      let packet = try? JSONDecoder().decode(Packet.self, from: data)
+      let packet = try? JSONDecoder().decode(Wire7.self, from: data).dominoRD7
     else { return }
     switch packet {
     case .hello:
@@ -361,6 +376,8 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
     stopped = true
     searching = false
     dealer?.disconnect()
+    thinking?.cancel()
+    thinking = nil
     ticker?.cancel()
     match?.delegate = nil
     match?.disconnect()
@@ -373,6 +390,8 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
       GKMatchmaker.shared().cancel()
     }
     generation = UUID()
+    thinking?.cancel()
+    thinking = nil
     ticker?.cancel()
     match?.delegate = nil
     match?.disconnect()

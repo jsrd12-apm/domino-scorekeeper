@@ -26,8 +26,11 @@ final class Saved<T: Codable>: ObservableObject {
   }
 }
 @main struct DominoApp: App {
+  @Environment(\.scenePhase) private var phase
+  @StateObject private var updates = BetaUpdates.forApp()
   @StateObject private var room = GameRoom()
   @State private var tab = 0
+  @State private var practice = false
   @State private var atTable = false
   @StateObject var book = Saved(
     CommandLine.arguments.contains("-testDomino")
@@ -48,14 +51,18 @@ final class Saved<T: Codable>: ObservableObject {
   }
   private var appContent: some View {
       TabView(selection: $tab) {
-        Paper(b: $book.value).tabItem { Label("Planilla", systemImage: "square.and.pencil") }.tag(0)
-        PlayHome(room: room) { tab = 2 }.tabItem { Label("Jugar", systemImage: "suit.club.fill") }.tag(1)
-        Practice(atTable: $atTable).tabItem { Label("Práctica", systemImage: "gamecontroller") }.tag(2)
+        Paper(b: $book.value, configure: { tab = 2 }).tabItem { Label("Anotar", systemImage: "square.and.pencil") }.tag(0)
+        PlayHome(room: room) { practice = true }.tabItem { Label("Jugar", systemImage: "suit.club.fill") }.tag(1)
+        DefaultsScreen(updates: updates).tabItem { Label("Configurar", systemImage: "gearshape") }.badge(updates.status == .newer ? Text("•") : nil).tag(2)
         Records(b: book.value).tabItem { Label("Historial", systemImage: "clock") }.tag(3)
       }.safeAreaInset(edge: .top) {
         if book.error { Text("No se pudo guardar o leer la planilla.").foregroundStyle(.red) }
       }
+      .fullScreenCover(isPresented: $practice) { Practice(atTable: $atTable) }
       .onAppear { room.authenticate() }
+      .onChange(of: phase, initial: true) { _, next in
+        if next == .active { Task { await updates.check() } }
+      }
       .fullScreenCover(isPresented: $room.showing) { OnlineScreen(room: room) }
       .preferredColorScheme(atTable ? .dark : .light)
   }
@@ -64,6 +71,7 @@ let ink = [Color(red: 0.04, green: 0.26, blue: 0.74), Color(red: 0.74, green: 0.
 let paper = Color(red: 1, green: 0.985, blue: 0.94)
 struct Paper: View {
   @Binding var b: Book
+  let configure: () -> Void
   @State var teams = false
   @State var setup = false
   @State var entry = false
@@ -146,6 +154,9 @@ struct Paper: View {
         }.frame(minHeight: 44)
       }.padding(.horizontal).background(paper).navigationBarTitleDisplayMode(.inline)
         .toolbar {
+          ToolbarItem(placement: .topBarLeading) {
+            Button(action: configure) { Label("Configurar", systemImage: "gearshape").labelStyle(.titleAndIcon) }
+          }
           ToolbarItem(placement: .principal) { Text("Dominó · A \(g.rules.target)").bold() }
           ToolbarItem(placement: .topBarTrailing) {
             Menu {

@@ -88,7 +88,9 @@ for format in Format.allCases {
         for id in people { command(id, .ready) }
         let previous = d.state.points
         let hand = d.state.stamp.hand
+        let lead = d.state.phase == .result ? d.state.winningSeat : nil
         command("a", .deal)
+        if let lead { assert(d.state.turn == lead) }
         assert(d.state.stamp.hand != hand)
         assert(d.state.counts == Array(repeating: format == .full ? 14 : 7, count: format.size))
         while d.state.phase == .playing {
@@ -97,7 +99,12 @@ for format in Format.allCases {
             command(actor, .play(client.legal.first))
           } else {
             clock += 16
-            assert(d.tick(now: clock))
+            if let (stamp, view) = d.botTurn(now: clock) {
+              assert(!d.tick(now: clock))
+              let pick = view.search(3, seed: 7, scores: d.state.points, target: opts.target)
+              assert(d.finishBot(pick.move, stamp: stamp, now: clock))
+              assert(!d.finishBot(pick.move, stamp: stamp, now: clock))
+            } else { assert(d.tick(now: clock)) }
             sync()
           }
           played += 1
@@ -107,9 +114,11 @@ for format in Format.allCases {
         let pips = (0...1).map { side in
           reveal.indices.filter { $0 % 2 == side }.flatMap { reveal[$0] }.reduce(0) { $0 + $1.sum }
         }
-        let winner =
-          reveal.firstIndex(where: { $0.isEmpty }).map { $0 % 2 }
-          ?? (pips[0] == pips[1] ? -1 : (pips[0] < pips[1] ? 0 : 1))
+        let b = d.state.lastSeat!, n = (b + 1) % format.size
+        let seat = reveal.firstIndex(where: { $0.isEmpty }) ??
+          (reveal[b].map(\.sum).reduce(0,+) <= reveal[n].map(\.sum).reduce(0,+) ? b : n)
+        assert(d.state.winningSeat == seat)
+        let winner = seat % 2
         var expected = previous
         if winner >= 0 { expected[winner] += rule == .all ? pips.reduce(0, +) : pips[1 - winner] }
         assert(d.state.points == expected)
@@ -179,3 +188,8 @@ for i in 0..<4 {
 }
 print(
   "Native invitation roster policy, public election, invalid IDs, settings and seat mapping passed")
+let oldHello = try! JSONEncoder().encode(Packet.hello)
+let newHello = try! JSONEncoder().encode(Wire7(dominoRD7: .hello))
+assert((try? JSONDecoder().decode(Wire7.self, from: oldHello)) == nil)
+assert((try? JSONDecoder().decode(Packet.self, from: newHello)) == nil)
+assert(Options().group >= 700000)

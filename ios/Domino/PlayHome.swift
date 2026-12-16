@@ -65,9 +65,7 @@ struct RuleEditor: View {
       Picker("Tiempo", selection: $options.seconds) {
         ForEach([15, 30, 60], id: \.self) { Text("\($0) s").tag($0) }
       }.pickerStyle(.segmented)
-      Picker("Puntuación", selection: $options.scoring) {
-        ForEach([PracticeScoring.losing, .all], id: \.self) { Text($0.label).tag($0) }
-      }.pickerStyle(.segmented)
+      Conteo(selection: $options.scoring)
       Text("Al vencer el tiempo se juega una ficha válida, se roba o se pasa automáticamente.")
         .font(.footnote)
     }.padding().background(MesaColor.felt, in: RoundedRectangle(cornerRadius: 18))
@@ -90,6 +88,10 @@ struct OnlineScreen: View {
         }
         Spacer()
         if let s = room.view?.state {
+          Button {
+            draft = s.options
+            editing = true
+          } label: { Label("Configurar", systemImage: "gearshape").labelStyle(.titleAndIcon) }
           let mine = s.seat(room.local, offset: 0) % 2
           Text("Nosotros \(s.points[mine])").foregroundStyle(MesaColor.mint)
           Text("Rival \(s.points[1-mine])").foregroundStyle(MesaColor.gold)
@@ -181,23 +183,29 @@ struct OnlineScreen: View {
       .sheet(isPresented: $room.chatting) { TableChat(room: room) }
       .sheet(isPresented: $editing) {
         ScrollView {
+          if room.owner && room.view?.state.editable == true {
           RuleEditor(options: $draft, fixed: true)
           Button("Aplicar y confirmar de nuevo") {
+            draft.persist()
             room.act(.configure(draft))
             editing = false
+          }
+          } else if let o = room.view?.state.options {
+            Text(o.format.title)
+            Text("Meta \(o.target) · \(o.seconds) s")
+            Text(o.scoring.label)
+            Text("Solo el anfitrión puede cambiar las reglas antes de la partida o tras la final.")
+            Button("Listo") { editing = false }
           }
         }.padding()
       }
   }
   @ViewBuilder private func controls(_ s: PublicTable) -> some View {
-    Text("\(s.options.format.title) · \(s.options.seconds) s · \(s.options.scoring.label)").font(
+    Text("\(s.options.format.title) · \(s.options.seconds) s").font(
       .footnote)
     if room.owner && s.editable {
       HStack {
-        Button("Ajustes") {
-          draft = s.options
-          editing = true
-        }
+
         if s.seats.count == 4 {
           Button("Sortear") { room.act(.shuffle) }
           Button("Rotar parejas") { room.act(.rotate) }
@@ -322,6 +330,56 @@ struct TableChat: View {
             "Usa las opciones de seguridad del perfil en Game Center. En iOS 17 busca al jugador entre los recientes. Silenciar solo afecta a esta mesa."
           )
         }
+    }
+  }
+}
+
+extension Options {
+  private static var key: String {
+    CommandLine.arguments.contains("-testDomino") ? "test.defaults." + (CommandLine.arguments.last ?? "") : "game.defaults"
+  }
+  static var stored: Options? {
+    guard let data = UserDefaults.standard.data(forKey: key),
+      let value = try? JSONDecoder().decode(Options.self, from: data), value.valid else { return nil }
+    return value
+  }
+  func persist() {
+    if valid { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: Self.key) }
+  }
+}
+
+struct DefaultsScreen: View {
+  @ObservedObject var updates: BetaUpdates
+  @State private var options = Options.stored ?? Options()
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        NavigationLink {
+          UpdatesScreen(updates: updates)
+        } label: {
+          Label("Acerca de / Actualizaciones", systemImage: "info.circle")
+        }.padding(.bottom)
+        Text("Para nuevas mesas de práctica y en línea. La meta y el tiempo se aplican en línea.")
+        RuleEditor(options: $options).foregroundStyle(.white).tint(MesaColor.mint)
+      }.padding().navigationTitle("Configurar")
+        .onAppear { options = Options.stored ?? Options() }
+        .onChange(of: options) { _, o in o.persist() }
+    }
+  }
+}
+
+struct Conteo: View {
+  @Binding var selection: PracticeScoring
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Text("Conteo").bold()
+      ForEach([PracticeScoring.all, .losing], id: \.self) { rule in
+        Button { selection = rule } label: {
+          Label(rule.label, systemImage: selection == rule ? "checkmark.circle.fill" : "circle")
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        }.buttonStyle(.plain).accessibilityAddTraits(selection == rule ? .isSelected : [])
+      }
+      Text("Al terminar cada mano se suman los puntos de las fichas indicadas y se otorgan al ganador. Las fichas del pozo no cuentan.").font(.footnote)
     }
   }
 }
