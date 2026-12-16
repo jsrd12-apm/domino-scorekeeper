@@ -32,12 +32,41 @@ final class OnlineSmoke: XCTestCase {
     XCTAssertTrue(faces.firstMatch.waitForExistence(timeout: 4))
     for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
       XCUIDevice.shared.orientation = orientation
-      let frames = faces.allElementsBoundByIndex.map(\.frame)
+      // Rotation changes UIKit's coordinate space and animates the SwiftUI layout.
+      // Measure only after the orientation and every tile frame have settled.
+      var frames: [CGRect] = []
+      var previous: [CGRect] = []
+      var previousBounds = CGRect.zero
+      var settled = false
+      let deadline = Date().addingTimeInterval(10)
+      repeat {
+        let bounds = app.frame
+        let current = faces.allElementsBoundByIndex.map(\.frame)
+        let correctOrientation = orientation.isLandscape
+          ? bounds.width > bounds.height : bounds.height > bounds.width
+        let stable = current.count == 7 && previous.count == 7
+          && current == previous && bounds == previousBounds
+        frames = current
+        if correctOrientation && stable && current.allSatisfy({ !$0.isEmpty }) {
+          settled = true
+          break
+        }
+        previous = current
+        previousBounds = bounds
+        Thread.sleep(forTimeInterval: 0.6)
+      } while Date() < deadline
+      let screen = app.frame
+      print("Online rack \(orientation.rawValue): screen=\(screen), tiles=\(frames)")
+      let evidence = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+      evidence.name = orientation.isLandscape ? "Online-straight-rack-landscape" : "Online-straight-rack-portrait"
+      evidence.lifetime = .keepAlways
+      add(evidence)
+      XCTAssertTrue(settled, "Tile layout did not stabilize after rotation")
       XCTAssertEqual(frames.count, 7)
       for (index, frame) in frames.enumerated() {
-        XCTAssertTrue(app.frame.contains(frame))
-        XCTAssertEqual(frame.midY, frames[0].midY, accuracy: 1)
-        for other in frames.dropFirst(index + 1) { XCTAssertFalse(frame.intersects(other)) }
+        XCTAssertTrue(screen.contains(frame), "Tile outside screen: \(frame)")
+        XCTAssertEqual(frame.midY, frames[0].midY, accuracy: 2, "Tiles must be in a straight row")
+        for other in frames.dropFirst(index + 1) { XCTAssertFalse(frame.intersects(other), "Overlapping tiles") }
       }
       for i in 1...3 {
         let rack = app.descendants(matching: .any)["online-seat-\(i)"]

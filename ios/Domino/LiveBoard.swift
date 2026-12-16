@@ -119,12 +119,21 @@ struct LiveBoard: View {
                   Bone(
                     a: tile.a, b: tile.b, size: unit, vertical: true,
                     ring: selected == tile ? MesaColor.gold : legal ? MesaColor.mint : nil)
-                }.buttonStyle(.plain).disabled(!legal).accessibilityLabel(tile.label)
-                  .accessibilityIdentifier("own-\(tile.a)-\(tile.b)")
+                  .frame(width: unit, height: unit * 2)
+                  .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .frame(width: unit, height: unit * 2, alignment: .center)
+                .contentShape(Rectangle())
+                .disabled(!legal)
+                .accessibilityLabel(tile.label)
+                .accessibilityIdentifier("own-\(tile.a)-\(tile.b)")
               }
             }
           }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
+          .transaction { $0.animation = nil }
+          .accessibilityIdentifier("online-own-rack")
       }
       HStack {
         if s.phase != .playing {
