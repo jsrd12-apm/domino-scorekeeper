@@ -36,7 +36,7 @@ struct Step: Codable {
 }
 enum PracticeScoring: String, Codable {
   case losing, all
-  var label: String { self == .all ? "Todas las fichas" : "Solo perdedores" }
+  var label: String { self == .all ? "Contar todas las fichas" : "Contar solo las fichas de los perdedores" }
 }
 struct PublicHistory: Codable {
   var first: Tile?
@@ -582,6 +582,7 @@ struct Training: Codable {
     set {
       selectedRule = newValue
       if table?.done == false {
+        table?.revision = UUID()
         table?.scoring = newValue
         previous?.scoring = newValue
       }
@@ -803,4 +804,8 @@ extension Table {
     view.memory = h
     return view
   }
+}
+
+extension Tile {
+  func placement(_ player: String) -> String { "Última jugada: \(player) · \(a):\(b)" }
 }

@@ -98,6 +98,10 @@ struct LiveBoard: View {
           Text("◀ \(l[0])  \(r[1]) ▶").foregroundStyle(.white)
         }
       }.foregroundStyle(MesaColor.mint)
+      if let i = s.lastSeat, let tile = s.lastMove?.tile {
+        Text(tile.placement(i == mine ? "Tú" : name(s.seats[i])))
+          .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7).accessibilityIdentifier("lastMove")
+      }
       Text(s.notice.isEmpty ? "Salida" : s.notice).foregroundStyle(MesaColor.gold).font(.caption)
         .lineLimit(1)
       GeometryReader { g in

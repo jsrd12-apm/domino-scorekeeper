@@ -291,9 +291,9 @@ struct PracticeBoard: View {
     }
   }
   private func lastPlay(_ map: BoardMap) -> some View {
-    let step = table.log.last
+    let step = table.log.last { $0.move != nil }
     let label =
-      step.map { table.names[$0.seat] + "  ·  " + ($0.move?.tile.label ?? $0.text) }
+      step.flatMap { event in event.move?.tile.placement(event.seat == 0 ? "Tú" : "Jugador \(event.seat+1)") }
       ?? "Primera jugada"
     return HStack(spacing: 6) {
       if step != nil { Circle().fill(MesaColor.gold).frame(width: 7, height: 7) }
