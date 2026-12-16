@@ -270,7 +270,7 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
   }
   private func send(_ packet: Packet, to players: [GKPlayer]) {
     guard !stopped, let match, !players.isEmpty else { return }
-    do { try match.send(JSONEncoder().encode(packet), to: players, dataMode: .reliable) } catch {
+    do { try match.send(JSONEncoder().encode(Wire7(dominoRD7: packet)), to: players, dataMode: .reliable) } catch {
       pause()
     }
   }
@@ -286,7 +286,7 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
   }
   private func receive(data: Data, id: String) {
     guard !stopped, let sender = peers[id],
-      let packet = try? JSONDecoder().decode(Packet.self, from: data)
+      let packet = try? JSONDecoder().decode(Wire7.self, from: data).dominoRD7
     else { return }
     switch packet {
     case .hello:

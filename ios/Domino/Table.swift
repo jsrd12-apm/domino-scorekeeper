@@ -25,6 +25,7 @@ struct Move: Codable, Equatable {
 struct Step: Codable {
   var seat: Int, text: String, tip: String?
   var move: Move?
+  var drawn: Tile?
   // Build 1 recorded placement direction only in the move label.
   var placedLeft: Bool? {
     if let move { return move.left }
@@ -37,7 +38,63 @@ enum PracticeScoring: String, Codable {
   case losing, all
   var label: String { self == .all ? "Todas las fichas" : "Solo perdedores" }
 }
+struct PublicHistory: Codable {
+  var last: Int?
+  var owners = [-1, -1]
+  var opened = Array(repeating: Array(repeating: 0, count: 7), count: 4)
+  var ends = [Int]()
+  mutating func place(_ m: Move, by seat: Int) {
+    last = seat
+    if ends.isEmpty {
+      ends = [m.tile.a, m.tile.b]
+      owners = [seat, seat]
+      for x in Set(ends) { opened[seat][x] += 1 }
+    } else {
+      let i = m.left ? 0 : 1
+      ends[i] = m.tile.other(ends[i])
+      owners[i] = seat
+      opened[seat][ends[i]] += 1
+    }
+  }
+}
+
 struct Table: Codable {
+  var handID: UUID? = UUID()
+  var revision: UUID? = UUID()
+  var freeLead: Bool?
+  var winningSeat: Int?
+  var memory: PublicHistory?
+  var history: PublicHistory {
+    if let memory { return memory }
+    var result = PublicHistory()
+    for step in log {
+      if let m = step.move { result.place(m, by: step.seat) }
+    }
+    if result.ends != ends { result.ends = ends }
+    return result
+  }
+  var blocker: Int? {
+    guard !line.isEmpty else { return nil }
+    return history.last ?? (turn + count - 1 - passed + count) % count
+  }
+  var successor: Int? {
+    if let winningSeat { return winningSeat }
+    guard done, let winner else { return nil }
+    if let out = hands.firstIndex(where: { $0.isEmpty }) { return out }
+    guard let b = blocker else { return nil }
+    return b % 2 == winner ? b : (b + 1) % count
+  }
+  var comparison: String {
+    guard done, passed == count, winningSeat != nil, let b = blocker else { return "" }
+    let n = (b + 1) % count
+    return "Jugador \(b+1): \(remaining(b)) vs. Jugador \(n+1): \(remaining(n))" +
+      (remaining(b) == remaining(n) ? " · Empate, gana quien trancó" : "")
+  }
+  func live(_ x: Int) -> (played: Int, mine: Int, outside: Int) {
+    let played = line.filter { $0.contains(x) }.count
+    let mine = hands[turn].filter { $0.matches(x) }.count
+    return (played, mine, 7 - played - mine)
+  }
   // Optional for saves from builds 1–4.
   var scoring: PracticeScoring?
   var rule: PracticeScoring { scoring ?? .losing }
@@ -55,8 +112,9 @@ struct Table: Codable {
   var tally: String {
     let sides = count == 4 ? ["Nosotros", "Ellos"] : ["Tú", "Rival"]
     guard let winner else { return "Empate · 0 puntos" }
-    if rule == .all { return "Todas las fichas · \(pips(0)) + \(pips(1)) = \(award)" }
-    return "Solo perdedores · \(sides[1 - winner]) · \(award) puntos"
+    let detail = comparison.isEmpty ? "" : comparison + " · "
+    if rule == .all { return detail + "Todas las fichas · \(pips(0)) + \(pips(1)) = \(award)" }
+    return detail + "\(sides[1 - winner]) · \(award) puntos"
   }
   var hands: [[Tile]], stock: [Tile], draw: Bool, turn = 0, passed = 0
   var line = [[Int]](), missing = [Set<Int>]()
@@ -74,20 +132,22 @@ struct Table: Codable {
   var seats: [Seat] { count == 2 ? [.bottom, .opponent] : [.bottom, .right, .top, .left] }
   var names: [String] { seats.map(\.rawValue) }
   var nextSeat: Int { (turn + 1) % count }
-  init(_ n: Int, _ rob: Bool, duelSize: DuelSize = .seven) {
+  init(_ n: Int, _ rob: Bool, duelSize: DuelSize = .seven, leader: Int? = nil) {
     let deck = Tile.all.shuffled()
     let handSize = n == 2 ? duelSize.rawValue : 7
     hands = (0..<n).map { Array(deck.dropFirst($0 * handSize).prefix(handSize)) }
     stock = Array(deck.dropFirst(n * handSize))
     draw = n == 2 && rob && !stock.isEmpty
     missing = Array(repeating: [], count: n)
-    turn = hands.indices.max { highest($0) < highest($1) } ?? 0
+    freeLead = leader != nil
+    turn = leader ?? hands.indices.max { highest($0) < highest($1) } ?? 0
   }
   func highest(_ i: Int) -> Int { hands[i].map { ($0.a == $0.b ? 100 : 0) + $0.sum }.max() ?? -1 }
   var ends: [Int] { line.isEmpty ? [] : [line.first![0], line.last![1]] }
   var moves: [Move] {
     if done { return [] }
     if line.isEmpty {
+      if freeLead == true { return hands[turn].map { Move(tile: $0, left: false) } }
       let rank = highest(turn)
       return hands[turn].filter { ($0.a == $0.b ? 100 : 0) + $0.sum == rank }.map {
         Move(tile: $0, left: false)
@@ -113,6 +173,10 @@ struct Table: Codable {
     var text = "Paso"
     if let m = move {
       guard moves.contains(m), let k = hands[who].firstIndex(of: m.tile) else { return }
+      var h = history
+      h.place(m, by: who)
+      memory = h
+      if record { revision = UUID() }
       let capicua = record && hands[who].count == 1 && fitsBoth(m.tile, ends)
       let t = hands[who].remove(at: k)
       if line.isEmpty {
@@ -128,23 +192,27 @@ struct Table: Codable {
       passed = 0
       if hands[who].isEmpty {
         done = true
+        winningSeat = who
         winner = who % 2
       }
     } else {
       guard moves.isEmpty else { return }
+      if record { revision = UUID() }
       if canDraw {
         hands[who].append(stock.removeLast())
         missing[who] = []
-        if record { log.append(Step(seat: who, text: "Roba", tip: nil)) }
+        if record { log.append(Step(seat: who, text: "Roba", tip: nil, drawn: hands[who].last)) }
         return
       }
       missing[who].formUnion(ends)
       passed += 1
       if passed == count {
         done = true
-        let a = pips(0)
-        let b = pips(1)
-        winner = a == b ? nil : (a < b ? 0 : 1)
+        let b = history.last ?? who
+        let n = (b + 1) % count
+        let seat = remaining(b) <= remaining(n) ? b : n
+        winningSeat = seat
+        winner = seat % 2
       }
     }
     if record { log.append(Step(seat: who, text: text, tip: tip, move: move)) }
@@ -504,7 +572,8 @@ struct Training: Codable {
       if let i = table.winner { totals[i] += table.award }
     }
     previous = nil
-    table = Table(seats, draw, duelSize: duelSize)
+    let leader = table.flatMap { $0.done && $0.count == seats ? $0.successor : nil }
+    table = Table(seats, draw, duelSize: duelSize, leader: leader)
     table?.scoring = selectedRule
   }
   mutating func leave() {

@@ -431,16 +431,35 @@ func checkPracticePoints() throws {
   for rule in [PracticeScoring.losing, .all] {
     for tied in [true,false] {
       var b = Table(2,false)
-      b.turn = 0
+      b.turn = 1
       b.line = [[6,6]]
       b.hands = [[Tile(0,4)], [Tile(1,tied ? 3 : 2)]]
       b.scoring = rule
       b.play(nil)
       b.play(nil)
       assert(b.finishName == "Tranque" && b.done && !b.stock.isEmpty)
-      assert(tied ? (b.winner == nil && b.award == 0) : (b.winner == 1 && b.award == (rule == .all ? 7 : 4)))
+      assert(tied ? (b.winningSeat == 0 && b.award == (rule == .all ? 8 : 4)) : (b.winner == 1 && b.award == (rule == .all ? 7 : 4)))
     }
   }
   print("Practice scoring, completed-hand integrity, persistence, ties and stock exclusion passed")
 }
 try checkPracticePoints()
+
+for rack in [[Tile(0,1)], [Tile(0,3)], [Tile(2,3)]] {
+  var t = Table(4,false)
+  assert(t.moves.map(\.tile) == [Tile(6,6)])
+  t.turn = 3
+  t.hands = [[Tile(1,2)], [Tile(0,0)], [Tile(5,5)], [Tile(6,6)] + rack]
+  t.play(t.moves.first, record: false)
+  assert(t.blocker == 3 && t.history.opened[3][6] == 1)
+  for _ in 0..<4 { t.play(nil, record: false) }
+  let seat = rack[0].sum <= 3 ? 3 : 0
+  assert(t.winningSeat == seat && t.winner == seat % 2)
+  var game = Training()
+  game.table = t
+  game.deal()
+  assert(game.table!.turn == seat && game.table!.moves.count == 7)
+  game.leave()
+  game.deal()
+  assert(game.table!.moves.map(\.tile) == [Tile(6,6)])
+}

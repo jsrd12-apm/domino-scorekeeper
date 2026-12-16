@@ -88,7 +88,9 @@ for format in Format.allCases {
         for id in people { command(id, .ready) }
         let previous = d.state.points
         let hand = d.state.stamp.hand
+        let lead = d.state.phase == .result ? d.state.winningSeat : nil
         command("a", .deal)
+        if let lead { assert(d.state.turn == lead) }
         assert(d.state.stamp.hand != hand)
         assert(d.state.counts == Array(repeating: format == .full ? 14 : 7, count: format.size))
         while d.state.phase == .playing {
@@ -107,9 +109,11 @@ for format in Format.allCases {
         let pips = (0...1).map { side in
           reveal.indices.filter { $0 % 2 == side }.flatMap { reveal[$0] }.reduce(0) { $0 + $1.sum }
         }
-        let winner =
-          reveal.firstIndex(where: { $0.isEmpty }).map { $0 % 2 }
-          ?? (pips[0] == pips[1] ? -1 : (pips[0] < pips[1] ? 0 : 1))
+        let b = d.state.lastSeat!, n = (b + 1) % format.size
+        let seat = reveal.firstIndex(where: { $0.isEmpty }) ??
+          (reveal[b].map(\.sum).reduce(0,+) <= reveal[n].map(\.sum).reduce(0,+) ? b : n)
+        assert(d.state.winningSeat == seat)
+        let winner = seat % 2
         var expected = previous
         if winner >= 0 { expected[winner] += rule == .all ? pips.reduce(0, +) : pips[1 - winner] }
         assert(d.state.points == expected)
