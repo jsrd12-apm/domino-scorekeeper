@@ -133,7 +133,6 @@ struct LiveBoard: View {
           }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
           .transaction { $0.animation = nil }
-          .accessibilityIdentifier("online-own-rack")
       }
       HStack {
         if s.phase != .playing {

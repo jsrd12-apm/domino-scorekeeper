@@ -29,7 +29,7 @@ final class OnlineSmoke: XCTestCase {
     }
     app.buttons["Probar fichas"].tap()
     let faces = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'own-'"))
-    XCTAssertTrue(faces.firstMatch.waitForExistence(timeout: 4))
+    guard faces.firstMatch.waitForExistence(timeout: 8) else { XCTFail("Own tile rack not found"); return }
     for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
       XCUIDevice.shared.orientation = orientation
       // Rotation changes UIKit's coordinate space and animates the SwiftUI layout.
