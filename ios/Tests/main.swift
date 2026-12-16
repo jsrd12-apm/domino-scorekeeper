@@ -463,3 +463,48 @@ for rack in [[Tile(0,1)], [Tile(0,3)], [Tile(2,3)]] {
   game.deal()
   assert(game.table!.moves.map(\.tile) == [Tile(6,6)])
 }
+
+func checkDeals() {
+  var seed = DealSeed(x: 702)
+  var t = Table(4,false,leader: 0)
+  let own = [Tile(0,5),Tile(1,5),Tile(2,5),Tile(3,5),Tile(6,6),Tile(0,0),Tile(2,4)]
+  let pool = Tile.all.filter { !own.contains($0) }
+  t.hands = [own] + [0,7,14].map { Array(pool[$0..<($0+7)]) }
+  assert(t.choose(2)!.tile.matches(5))
+  assert(Deals(t.observation).total == 399072960)
+  let pick = t.observation.search(3, seed: 32)
+  t.hands.swapAt(1,3)
+  let again = t.observation.search(3, seed: 32)
+  assert(pick.samples == 60 && pick.move == again.move && pick.points == again.points)
+  let fallback = t.observation.search(4, seed: 11, limit: 0)
+  assert(fallback.samples == 0 && fallback.move == t.choose(2))
+  let unknown = [Tile(0,0),Tile(1,1),Tile(2,2)]
+  t.hands = [[Tile(6,6)]] + unknown.map { [$0] }
+  t.line = Tile.all.filter { !(unknown + t.hands[0]).contains($0) }.map { [$0.a,$0.b] }
+  t.missing[1] = [2]
+  t.missing[2] = [0]
+  let deals = Deals(t.observation)
+  assert(deals.total == 3)
+  var freq = [Tile:Int]()
+  for _ in 0..<3000 {
+    let world = deals.sample(using: &seed)!
+    assert(Set(world.hands.flatMap { $0 } + world.line.map { Tile($0[0],$0[1]) }) == Set(Tile.all))
+    assert(world.hands[1] != [Tile(2,2)] && world.hands[2] != [Tile(0,0)])
+    freq[world.hands[1][0],default: 0] += 1
+  }
+  assert(abs(freq[Tile(0,0)]! - 2000) < 120)
+  t.missing[3] = [1,2]
+  assert(Deals(t.observation).total == 1)
+  var duel = Table(2,true)
+  duel.turn = 0
+  duel.hands = [[Tile(5,5)] + Array(Tile.all.prefix(6)), Array(Tile.all.dropFirst(6).prefix(7))]
+  duel.stock = Tile.all.filter { !duel.hands.flatMap { $0 }.contains($0) }
+  duel.play(duel.moves.first)
+  let stockDeals = Deals(duel.observation)
+  for _ in 0..<50 {
+    let world = stockDeals.sample(using: &seed)!
+    assert(world.stock.contains(Tile(6,6)) && world.stock.count == 14)
+  }
+  print("Allocation counts, conditioned stock, privacy, free lead and deadline passed")
+}
+checkDeals()

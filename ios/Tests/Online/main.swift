@@ -183,3 +183,8 @@ for i in 0..<4 {
 }
 print(
   "Native invitation roster policy, public election, invalid IDs, settings and seat mapping passed")
+let oldHello = try! JSONEncoder().encode(Packet.hello)
+let newHello = try! JSONEncoder().encode(Wire7(dominoRD7: .hello))
+assert((try? JSONDecoder().decode(Wire7.self, from: oldHello)) == nil)
+assert((try? JSONDecoder().decode(Packet.self, from: newHello)) == nil)
+assert(Options().group >= 700000)
