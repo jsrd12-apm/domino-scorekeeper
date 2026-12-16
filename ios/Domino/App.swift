@@ -26,6 +26,8 @@ final class Saved<T: Codable>: ObservableObject {
   }
 }
 @main struct DominoApp: App {
+  @Environment(\.scenePhase) private var phase
+  @StateObject private var updates = BetaUpdates.forApp()
   @StateObject private var room = GameRoom()
   @State private var tab = 0
   @State private var practice = false
@@ -51,13 +53,16 @@ final class Saved<T: Codable>: ObservableObject {
       TabView(selection: $tab) {
         Paper(b: $book.value, configure: { tab = 2 }).tabItem { Label("Anotar", systemImage: "square.and.pencil") }.tag(0)
         PlayHome(room: room) { practice = true }.tabItem { Label("Jugar", systemImage: "suit.club.fill") }.tag(1)
-        DefaultsScreen().tabItem { Label("Configurar", systemImage: "gearshape") }.tag(2)
+        DefaultsScreen(updates: updates).tabItem { Label("Configurar", systemImage: "gearshape") }.badge(updates.status == .newer ? Text("•") : nil).tag(2)
         Records(b: book.value).tabItem { Label("Historial", systemImage: "clock") }.tag(3)
       }.safeAreaInset(edge: .top) {
         if book.error { Text("No se pudo guardar o leer la planilla.").foregroundStyle(.red) }
       }
       .fullScreenCover(isPresented: $practice) { Practice(atTable: $atTable) }
       .onAppear { room.authenticate() }
+      .onChange(of: phase, initial: true) { _, next in
+        if next == .active { Task { await updates.check() } }
+      }
       .fullScreenCover(isPresented: $room.showing) { OnlineScreen(room: room) }
       .preferredColorScheme(atTable ? .dark : .light)
   }

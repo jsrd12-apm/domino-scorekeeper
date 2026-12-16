@@ -4,7 +4,19 @@
 000000000000000000000003 = {isa = PBXGroup; children = (000000000000000000000025,000000000000000000000026,000000000000000000000005,000000000000000000000006,); sourceTree = "<group>";};
 000000000000000000000005 = {isa = PBXFileSystemSynchronizedRootGroup; path = Domino; sourceTree = "<group>";};
 000000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Domino.app; sourceTree = BUILT_PRODUCTS_DIR;};
-000000000000000000000004 = {isa = PBXNativeTarget; name = Domino; productName = Domino; productType = "com.apple.product-type.application"; productReference = 000000000000000000000006; buildConfigurationList = 000000000000000000000007; fileSystemSynchronizedGroups = (000000000000000000000005,); buildPhases = (000000000000000000000008,000000000000000000000009,000000000000000000000010,); dependencies = (); buildRules = ();};
+000000000000000000000004 = {isa = PBXNativeTarget; name = Domino; productName = Domino; productType = "com.apple.product-type.application"; productReference = 000000000000000000000006; buildConfigurationList = 000000000000000000000007; fileSystemSynchronizedGroups = (000000000000000000000005,); buildPhases = (000000000000000000000008,000000000000000000000009,000000000000000000000010,000000000000000000000041,); dependencies = (); buildRules = ();};
+000000000000000000000041 = {
+  isa = PBXShellScriptBuildPhase;
+  name = "Stamp UTC build date";
+  alwaysOutOfDate = 1;
+  buildActionMask = 2147483647;
+  files = ();
+  inputPaths = ();
+  outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/BuildDate.txt",);
+  runOnlyForDeploymentPostprocessing = 0;
+  shellPath = /bin/sh;
+  shellScript = "set -eu\n/bin/date -u +%Y-%m-%dT%H:%M:%SZ > \"$SCRIPT_OUTPUT_FILE_0\"\n";
+};
 000000000000000000000008 = {isa = PBXSourcesBuildPhase; files = (); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0;};
 000000000000000000000009 = {isa = PBXFrameworksBuildPhase; files = (); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0;};
 000000000000000000000010 = {isa = PBXResourcesBuildPhase; files = (); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0;};

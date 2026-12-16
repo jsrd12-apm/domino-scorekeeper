@@ -349,10 +349,16 @@ extension Options {
 }
 
 struct DefaultsScreen: View {
+  @ObservedObject var updates: BetaUpdates
   @State private var options = Options.stored ?? Options()
   var body: some View {
     NavigationStack {
       ScrollView {
+        NavigationLink {
+          UpdatesScreen(updates: updates)
+        } label: {
+          Label("Acerca de / Actualizaciones", systemImage: "info.circle")
+        }.padding(.bottom)
         Text("Para nuevas mesas de práctica y en línea. La meta y el tiempo se aplican en línea.")
         RuleEditor(options: $options).foregroundStyle(.white).tint(MesaColor.mint)
       }.padding().navigationTitle("Configurar")
