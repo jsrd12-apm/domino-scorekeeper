@@ -99,7 +99,12 @@ for format in Format.allCases {
             command(actor, .play(client.legal.first))
           } else {
             clock += 16
-            assert(d.tick(now: clock))
+            if let (stamp, view) = d.botTurn(now: clock) {
+              assert(!d.tick(now: clock))
+              let pick = view.search(3, seed: 7, scores: d.state.points, target: opts.target)
+              assert(d.finishBot(pick.move, stamp: stamp, now: clock))
+              assert(!d.finishBot(pick.move, stamp: stamp, now: clock))
+            } else { assert(d.tick(now: clock)) }
             sync()
           }
           played += 1

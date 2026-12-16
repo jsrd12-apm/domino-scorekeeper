@@ -22,6 +22,7 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
   private var peers = [String: GKPlayer]()
   private var invitedBy: String?
   private var generation = UUID()
+  private var thinking: Task<Void, Never>?
   private var ticker: Task<Void, Never>?
   private var expiry = 0.0
   private var heard = [String: Double]()
@@ -265,6 +266,15 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
       send(.hello, to: Array(peers.values))
     }
     if dealer?.tick(now: now) == true { broadcast() }
+    if thinking == nil, let (stamp, view) = dealer?.botTurn(now: now), let state = dealer?.state {
+      thinking = Task { [weak self] in
+        let decision = await view.background(3, scores: state.points, target: state.options.target)
+        guard !Task.isCancelled, let self else { return }
+        self.thinking = nil
+        let time = self.now
+        if self.dealer?.finishBot(decision.move, stamp: stamp, now: time) == true { self.broadcast() }
+      }
+    }
     let n = max(0, Int(ceil(expiry - now)))
     if remaining != n { remaining = n }
   }
@@ -361,6 +371,8 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
     stopped = true
     searching = false
     dealer?.disconnect()
+    thinking?.cancel()
+    thinking = nil
     ticker?.cancel()
     match?.delegate = nil
     match?.disconnect()
@@ -373,6 +385,8 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
       GKMatchmaker.shared().cancel()
     }
     generation = UUID()
+    thinking?.cancel()
+    thinking = nil
     ticker?.cancel()
     match?.delegate = nil
     match?.disconnect()

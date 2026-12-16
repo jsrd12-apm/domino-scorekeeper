@@ -751,3 +751,56 @@ extension Table {
     return await withTaskCancellationHandler(operation: { await job.value }, onCancel: { job.cancel() })
   }
 }
+
+extension Table {
+  // Rebuild only the actor's rack and earlier public events. A legacy draw
+  // without the drawn tile cannot be reversed safely for that player.
+  func before(_ index: Int) -> Table? {
+    guard log.indices.contains(index), log[index].move != nil else { return nil }
+    let actor = log[index].seat
+    var rack = hands[actor], sizes = hands.map(\.count), stockSize = stock.count
+    for step in log[index...].reversed() {
+      if let move = step.move {
+        sizes[step.seat] += 1
+        if step.seat == actor { rack.append(move.tile) }
+      } else if step.drawn != nil || step.text == "Roba" {
+        sizes[step.seat] -= 1
+        stockSize += 1
+        if step.seat == actor {
+          guard let tile = step.drawn, let i = rack.firstIndex(of: tile) else { return nil }
+          rack.remove(at: i)
+        }
+      } else if step.placedLeft != nil { return nil }
+    }
+    var view = self
+    view.turn = actor
+    view.line = []
+    view.hands = sizes.map { Array(repeating: Tile(0,0), count: $0) }
+    view.hands[actor] = rack
+    view.stock = Array(repeating: Tile(0,0), count: stockSize)
+    view.done = false
+    view.winner = nil
+    view.winningSeat = nil
+    view.award = 0
+    view.passed = 0
+    view.log = []
+    view.missing = Array(repeating: [], count: count)
+    var h = PublicHistory()
+    for step in log.prefix(index) {
+      let i = step.seat
+      if let m = step.move {
+        if h.ends.isEmpty { view.line = [[m.tile.a,m.tile.b]] }
+        else if m.left { view.line.insert([m.tile.other(h.ends[0]),h.ends[0]], at: 0) }
+        else { view.line.append([h.ends[1],m.tile.other(h.ends[1])]) }
+        h.place(m, by: i)
+        view.passed = 0
+      } else if step.drawn != nil || step.text == "Roba" {
+        h.drew[i] += 1
+        view.missing[i] = []
+      } else if step.placedLeft != nil { return nil }
+      else { view.missing[i].formUnion(h.ends); view.passed += 1 }
+    }
+    view.memory = h
+    return view
+  }
+}

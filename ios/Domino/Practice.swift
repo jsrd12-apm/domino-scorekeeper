@@ -8,6 +8,10 @@ struct Practice: View {
       : "practica", Self.initialTraining())
   @Environment(\.scenePhase) private var phase
   @Environment(\.accessibilityReduceMotion) private var reduce
+  @State private var cached: (String, Decision)?
+  private func key(_ t: Table) -> String {
+    "\(t.handID?.uuidString ?? "legacy")-\(t.revision?.uuidString ?? "legacy")-\(t.turn)-\(t.log.count)-\(t.rule.rawValue)"
+  }
   @State private var landedStep: Int?
   @State private var flight: BotFlight?
   @StateObject private var sound = TableSound()
@@ -23,7 +27,7 @@ struct Practice: View {
         if let t = saved.value.table {
           PracticeBoard(
             table: t, flight: playing && flight?.step == t.log.count ? flight : nil,
-            holding: landedStep == t.log.count,
+            decision: cached?.0 == key(t) ? cached?.1 : nil, holding: landedStep == t.log.count,
             totals: [total(0, t), total(1, t)], tips: saved.value.tips,
             canUndo: saved.value.previous != nil, result: result(t), play: { play(t, $0) },
             undo: {
@@ -37,20 +41,28 @@ struct Practice: View {
           .toolbarBackground(MesaColor.night, for: .navigationBar)
           .toolbarBackground(.visible, for: .navigationBar)
           .toolbarColorScheme(.dark, for: .navigationBar)
-          .task(id: playing ? t.log.count : -1) {
+          .task(id: playing ? key(t) : "") {
             flight = nil
             guard playing else { return }
             if landedStep == t.log.count {
               do { try await Task.sleep(for: .seconds(2)) } catch { return }
-              guard !Task.isCancelled, playing, saved.value.table?.log.count == t.log.count else { return }
+              guard !Task.isCancelled, playing, saved.value.table.map(key) == key(t) else { return }
               landedStep = nil
             }
-            guard t.turn != 0, !t.done else { return }
+            guard !t.done else { return }
+            if t.turn == 0 {
+              guard saved.value.tips, cached?.0 != key(t) else { return }
+              let result = await t.background(4)
+              if !Task.isCancelled, playing, saved.value.table.map(key) == key(t) {
+                cached = (key(t), result)
+              }
+              return
+            }
             let level = saved.value.levels[t.turn]
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
             guard !Task.isCancelled else { return }
-            let move = await Task.detached { t.choose(level) }.value
-            guard !Task.isCancelled, playing, saved.value.table?.log.count == t.log.count,
+            let move = await t.background(level).move
+            guard !Task.isCancelled, playing, saved.value.table.map(key) == key(t),
               saved.value.table?.turn == t.turn
             else { return }
             // Keep the current seat active until the tile lands. Cancellation
@@ -60,7 +72,7 @@ struct Practice: View {
               flight = animation
               do { try await Task.sleep(for: .seconds(BotFlight.duration)) } catch { return }
               guard !Task.isCancelled, playing, flight?.id == animation.id,
-                saved.value.table?.log.count == t.log.count,
+                saved.value.table.map(key) == key(t),
                 saved.value.table?.turn == t.turn
               else { return }
               flight = nil
@@ -167,11 +179,11 @@ struct Practice: View {
   }
   func total(_ i: Int, _ t: Table) -> Int { saved.value.totals[i] + (t.winner == i ? t.award : 0) }
   func play(_ t: Table, _ m: Move?) {
-    guard t.turn == 0, !t.done, saved.value.table?.log.count == t.log.count else { return }
+    guard t.turn == 0, !t.done, saved.value.table.map(key) == key(t) else { return }
     saved.value.previous = t
     var tip: String?
-    if let m, t.moves.count > 1, let pick = t.choose(2) {
-      tip = (pick == m ? "Coincide · " : "Alternativa · ") + pick.label + " " + t.explain(pick)
+    if let m, t.moves.count > 1, cached?.0 == key(t), let decision = cached?.1, let pick = decision.move {
+      tip = (pick == m ? "Coincide · " : "Alternativa · ") + decision.advice(t, alternative: m)
     }
     saved.value.table?.play(m, tip: tip)
     if m != nil { sound.strike() }
@@ -179,6 +191,7 @@ struct Practice: View {
 }
 struct Review: View {
   let table: Table
+  @State private var reviews = [Int:String]()
   var body: some View {
     List {
       if table.done {
@@ -210,7 +223,14 @@ struct Review: View {
           let step = table.log[i]
           VStack(alignment: .leading) {
             Text("\(i+1). \(table.names[step.seat]) · \(step.text)").bold()
-            if let tip = step.tip { Text(tip).font(.callout).foregroundStyle(.secondary) }
+            if let tip = reviews[i] { Text(tip).font(.callout).foregroundStyle(.secondary) }
+          }.task(id: table.revision) {
+            guard reviews[i] == nil, let actual = step.move, let view = table.before(i),
+              view.moves.count > 1 else { return }
+            let pick = await view.background(4)
+            guard !Task.isCancelled else { return }
+            reviews[i] = (pick.move == actual ? "Coincide · " : "Alternativa · ") +
+              pick.advice(view, alternative: actual)
           }
         }
       }

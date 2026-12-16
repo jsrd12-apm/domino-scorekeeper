@@ -508,3 +508,19 @@ func checkDeals() {
   print("Allocation counts, conditioned stock, privacy, free lead and deadline passed")
 }
 checkDeals()
+
+var replay = Table(4,false)
+for _ in 0..<12 {
+  let prior = replay.observation
+  let m = replay.moves.first
+  replay.play(m)
+  if m != nil {
+    let view = replay.before(replay.log.count-1)!
+    assert(view.line == prior.line && view.turn == prior.turn && view.missing == prior.missing)
+    assert(Set(view.hands[view.turn]) == Set(prior.hands[prior.turn]))
+    assert(view.hands.map(\.count) == prior.hands.map(\.count))
+    assert(view.log.isEmpty && view.history.opened == prior.history.opened)
+  }
+}
+replay.memory = nil
+assert(replay.history.last == replay.log.last(where: { $0.move != nil })?.seat)

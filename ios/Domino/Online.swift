@@ -193,8 +193,20 @@ struct Dealer {
     state.stamp.sequence += 1
     return true
   }
+  func botTurn(now: Double) -> (Stamp, Table)? {
+    guard !paused, state.phase == .playing, now >= deadline, let t = table,
+      !humans.contains(state.seats[t.turn]) else { return nil }
+    return (state.stamp, t.observation)
+  }
+  mutating func finishBot(_ move: Move?, stamp: Stamp, now: Double) -> Bool {
+    guard stamp == state.stamp, let (_, view) = botTurn(now: now),
+      move.map({ view.moves.contains($0) }) ?? view.moves.isEmpty else { return false }
+    advance(move, now: now, automatic: true)
+    return true
+  }
   mutating func tick(now: Double) -> Bool {
     guard !paused, state.phase == .playing, now >= deadline, let t = table else { return false }
+    guard humans.contains(state.seats[t.turn]) else { return false }
     advance(t.moves.first, now: now, automatic: true)
     return true
   }

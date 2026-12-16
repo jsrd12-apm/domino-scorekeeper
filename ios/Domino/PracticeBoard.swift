@@ -88,6 +88,7 @@ private struct Lift {
 
 struct PracticeBoard: View {
   let table: Table, flight: BotFlight?
+  let decision: Decision?
   let holding: Bool
   private var showingSeat: Int { holding ? (table.log.last?.seat ?? table.turn) : table.turn }
   let totals: [Int], tips: Bool, canUndo: Bool, result: String
@@ -108,7 +109,7 @@ struct PracticeBoard: View {
     return "Tu turno"
   }
   private var guidance: String {
-    if let hint, focus == hint.tile { return hint.tile.label + " · " + table.explain(hint) }
+    if let hint, focus == hint.tile { return decision?.advice(table) ?? "" }
     if selected != nil || drag != nil {
       return table.line.isEmpty
         ? "Coloca la ficha en el centro" : "Toca un extremo o arrastra la ficha"
@@ -337,11 +338,11 @@ struct PracticeBoard: View {
           } else if tips && mine {
             Button {
               selected = nil
-              hint = hint == nil ? table.choose(2) : nil
+              hint = hint == nil ? decision?.move : nil
             } label: {
               Label(hint == nil ? "Ver pista" : "Ocultar", systemImage: "lightbulb.fill")
                 .foregroundStyle(MesaColor.gold)
-            }.accessibilityIdentifier("hint")
+            }.disabled(decision == nil).accessibilityIdentifier("hint")
           }
           if canUndo && !table.done {
             Button {
