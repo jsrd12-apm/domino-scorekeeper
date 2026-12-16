@@ -35,6 +35,18 @@ final class Saved<T: Codable>: ObservableObject {
       : "planilla", Book())
   var body: some Scene {
     WindowGroup {
+      #if DEBUG
+      if CommandLine.arguments.contains("-testDomino") && CommandLine.arguments.contains("-testOnlineLayout") {
+        OnlineLayoutTest()
+      } else {
+        appContent
+      }
+      #else
+      appContent
+      #endif
+    }
+  }
+  private var appContent: some View {
       TabView(selection: $tab) {
         Paper(b: $book.value).tabItem { Label("Planilla", systemImage: "square.and.pencil") }.tag(0)
         PlayHome(room: room) { tab = 2 }.tabItem { Label("Jugar", systemImage: "suit.club.fill") }.tag(1)
@@ -43,17 +55,9 @@ final class Saved<T: Codable>: ObservableObject {
       }.safeAreaInset(edge: .top) {
         if book.error { Text("No se pudo guardar o leer la planilla.").foregroundStyle(.red) }
       }
-      #if DEBUG
-      .overlay {
-        if CommandLine.arguments.contains("-testDomino") && CommandLine.arguments.contains("-testOnlineLayout") {
-          OnlineLayoutTest()
-        }
-      }
-      #endif
       .onAppear { room.authenticate() }
       .fullScreenCover(isPresented: $room.showing) { OnlineScreen(room: room) }
       .preferredColorScheme(atTable ? .dark : .light)
-    }
   }
 }
 let ink = [Color(red: 0.04, green: 0.26, blue: 0.74), Color(red: 0.74, green: 0.09, blue: 0.09)]
