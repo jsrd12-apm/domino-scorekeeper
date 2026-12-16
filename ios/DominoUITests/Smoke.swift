@@ -180,7 +180,7 @@ final class Smoke: XCTestCase {
     let seat = app.descendants(matching: .any)["seat-2"].firstMatch
     XCTAssertTrue(seat.waitForExistence(timeout: 6))
     XCTAssertFalse(seat.label.contains("·"))
-    app.buttons["Configurar"].tap()
+    app.navigationBars["Práctica"].buttons["Configurar"].tap()
     app.buttons["Contar todas las fichas"].tap()
     app.buttons["Listo"].tap()
     app.buttons["tile-2-5"].tap()
@@ -203,7 +203,7 @@ final class Smoke: XCTestCase {
     app.tabBars.buttons["Jugar"].tap()
     XCTAssertFalse(app.tabBars.buttons["Práctica"].exists)
     app.scrollViews.buttons["Práctica"].tap()
-    app.buttons["Configurar"].tap()
+    app.navigationBars["Práctica"].buttons["Configurar"].tap()
     let toggle = app.switches["Sonido de fichas"].firstMatch
     XCTAssertTrue(toggle.waitForExistence(timeout: 5))
     app.buttons["Probar sonido"].tap()
@@ -217,7 +217,7 @@ final class Smoke: XCTestCase {
     app.tabBars.buttons["Jugar"].tap()
     XCTAssertFalse(app.tabBars.buttons["Práctica"].exists)
     app.scrollViews.buttons["Práctica"].tap()
-    app.buttons["Configurar"].tap()
+    app.navigationBars["Práctica"].buttons["Configurar"].tap()
     XCTAssertTrue(toggle.waitForExistence(timeout: 5))
     XCTAssertEqual(toggle.value as? String, "0")
     XCTAssertFalse(app.buttons["Probar sonido"].exists)
