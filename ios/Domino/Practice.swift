@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Practice: View {
+  @Environment(\.dismiss) private var dismiss
   @Binding var atTable: Bool
   @StateObject var saved = Saved(
     CommandLine.arguments.contains("-testDomino")
@@ -93,19 +94,31 @@ struct Practice: View {
             Button("Salir", role: .destructive) { landedStep = nil; saved.value.leave() }
           }
         } else {
-          config
+          config.toolbar { ToolbarItem(placement: .topBarLeading) { Button("Jugar") { dismiss() } } }
+            .onAppear {
+              guard let defaults = Options.stored else { return }
+              saved.value.seats = defaults.format.size
+              saved.value.duelSize = defaults.format == .full ? .fourteen : .seven
+              if defaults.format == .draw || defaults.format == .block { saved.value.draw = defaults.format == .draw }
+              saved.value.rule = defaults.scoring
+            }
         }
       }.toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           Button {
             settings = true
           } label: {
-            Image(systemName: "gearshape")
-          }.accessibilityLabel("Ajustes")
+            Label("Configurar", systemImage: "gearshape").labelStyle(.titleAndIcon)
+          }.accessibilityLabel("Configurar")
         }
       }
       .sheet(isPresented: $settings) {
-        SoundSettings(sound: sound, rule: $saved.value.rule, completed: saved.value.table?.done == true)
+        SoundSettings(sound: sound, rule: Binding(get: { saved.value.rule }, set: {
+          saved.value.rule = $0
+          var options = Options.stored ?? Options()
+          options.scoring = $0
+          options.persist()
+        }), completed: saved.value.table?.done == true)
           .presentationDetents([.medium, .large])
       }
       .navigationTitle("Práctica").navigationBarTitleDisplayMode(.inline)
@@ -145,13 +158,17 @@ struct Practice: View {
         Toggle("Pistas", isOn: $saved.value.tips)
       }
       Section {
-        Button("Empezar partida") { saved.value.deal() }.font(.headline)
+        Button("Empezar partida") {
+          var options = Options.stored ?? Options()
+          options.format = saved.value.seats == 4 ? .pairs :
+            saved.value.duelSize == .fourteen ? .full : saved.value.draw ? .draw : .block
+          options.humans = min(options.humans, options.format.size)
+          options.scoring = saved.value.rule
+          options.persist()
+          saved.value.deal()
+        }.font(.headline)
       } footer: {
-        Text(
-          saved.value.seats == 2 && saved.value.duelSize == .fourteen
-            ? "Sale el doble seis. Si no puedes jugar, pasas. En tranca gana quien tenga menos puntos y se anota según los ajustes."
-            : "Siete fichas por jugador. Sale el doble mayor o, si no hay dobles, la ficha de mayor valor. En tranca gana quien tenga menos puntos. La puntuación se elige en Ajustes."
-        )
+        Text("Abre el doble seis. Si está en el pozo, abre el doble mayor o la ficha de más puntos si no hay dobles. Después sale quien ganó con cualquier ficha. En tranque se compara a quien trancó con el siguiente. Gana el menor, y en empate quien trancó.")
       }
       if !saved.value.past.isEmpty {
         Section("Entrenamiento · \(saved.value.past.count) manos") {

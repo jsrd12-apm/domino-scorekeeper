@@ -78,6 +78,7 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
     }
   }
   func enter(_ friends: Bool) {
+    options = Options.stored ?? Options()
     options.friends = friends
     showing = true
     authenticate()
@@ -107,7 +108,10 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
   func player(_ player: GKPlayer, didRequestMatchWithRecipients recipients: [GKPlayer]) {
     guard !searching, match == nil, (1...3).contains(recipients.count) else { return }
     self.recipients = recipients
-    options = Options(format: recipients.count == 1 ? .draw : .pairs, humans: recipients.count + 1)
+    options = Options.stored ?? Options()
+    options.friends = true
+    options.humans = recipients.count + 1
+    if options.humans > 2 { options.format = .pairs }
     showing = true
   }
   func search() {
@@ -121,6 +125,7 @@ final class GameRoom: NSObject, ObservableObject, @preconcurrency GKLocalPlayerL
     r.minPlayers = options.humans
     r.maxPlayers = options.humans
     r.defaultNumberOfPlayers = options.humans
+    options.persist()
     r.playerGroup = options.group
     if options.friends {
       if recipients.count == options.humans - 1 { r.recipients = recipients }

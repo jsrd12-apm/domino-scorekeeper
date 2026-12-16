@@ -75,16 +75,11 @@ struct SoundSettings: View {
           Text("Suena al colocar una ficha en la mesa. Respeta el modo silencio del iPhone.")
         }
         Section {
-          Picker("Contar", selection: $rule) {
-            Text(PracticeScoring.losing.label).tag(PracticeScoring.losing)
-            Text(PracticeScoring.all.label).tag(PracticeScoring.all)
-          }.pickerStyle(.segmented)
+          Conteo(selection: $rule)
         } header: {
-          Text(completed ? "Puntuación · Próxima mano" : "Puntuación de la mano")
-        } footer: {
-          Text("Se suman los puntos de las fichas que quedan en las manos elegidas. El pozo no cuenta.")
+          Text(completed ? "Conteo · Próxima mano" : "Conteo")
         }
-      }.navigationTitle("Ajustes").navigationBarTitleDisplayMode(.inline)
+      }.navigationTitle("Configurar").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Listo") { dismiss() } }
     }
   }
