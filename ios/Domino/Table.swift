@@ -41,12 +41,14 @@ enum PracticeScoring: String, Codable {
 struct PublicHistory: Codable {
   var first: Tile?
   var drew = [0,0,0,0]
+  var highPlayed = [0,0,0,0]
   var last: Int?
   var owners = [-1, -1]
   var opened = Array(repeating: Array(repeating: 0, count: 7), count: 4)
   var ends = [Int]()
   mutating func place(_ m: Move, by seat: Int) {
     last = seat
+    if let first, m.tile.openRank > first.openRank { highPlayed[seat] += 1 }
     if ends.isEmpty {
       first = m.tile
       ends = [m.tile.a, m.tile.b]
@@ -72,6 +74,7 @@ struct Table: Codable {
     var result = PublicHistory()
     for step in log {
       if let m = step.move { result.place(m, by: step.seat) }
+      else if step.drawn != nil || step.text == "Roba" { result.drew[step.seat] += 1 }
     }
     if result.ends != ends { result.ends = ends }
     return result
@@ -239,7 +242,7 @@ struct Table: Codable {
   }
   func allows(_ t: Tile, at seat: Int) -> Bool {
     guard !missing[seat].contains(t.a), !missing[seat].contains(t.b) else { return false }
-    guard count == 2, freeLead != true, history.drew[seat] == 0,
+    guard count == 2, freeLead != true, history.drew[seat] <= history.highPlayed[seat],
       let first = history.first else { return true }
     return t.openRank <= first.openRank
   }
@@ -482,6 +485,19 @@ struct Table: Codable {
     if missing[nextSeat].contains(v) {
       return "El rival pasó con \(v) abierto. Déjale ese extremo."
     }
+    let side = m.left ? 0 : 1
+    if count == 4 {
+      let partner = (turn + 2) % 4
+      if history.opened[partner][v] > 0 && !missing[partner].contains(v) {
+        return "Repites el \(v) que abrió tu compañero."
+      }
+      if history.owners[1-side] == partner && history.owners[side] != partner {
+        return "Dejas abierta la punta de tu compañero."
+      }
+    }
+    if history.owners[side] >= 0 && history.owners[side] % 2 != turn % 2 && ends[side] != v {
+      return "Tapas el \(ends[side]) del rival y abres el \(v)."
+    }
     let support = hands[turn].filter { $0 != m.tile && $0.a != $0.b && $0.matches(v) }.count
     if support > 0 {
       let rest = support == 1 ? "otra ficha" : "\(support) fichas"
@@ -627,7 +643,18 @@ struct Deals {
   private let bins: [Int]
   private let pool: [Tile]
   private let allowed: [[Int]]
+  private var ceiling: Int?
   private var start = 0
+  // In stock duels any tile above the forced opener must have been
+  // drawn. Deduct already exposed such tiles from the draw allowance.
+  private func child(_ key: Int, _ index: Int, _ bin: Int) -> Int? {
+    var next = key - (1 << (5*bin))
+    if let ceiling, bins[bin] >= 0, pool[index].openRank > ceiling {
+      guard key >> 15 > 0 else { return nil }
+      next -= 1 << 15
+    }
+    return next
+  }
   private var ways = [0: 1]
   private(set) var total = 0
   init(_ view: Table) {
@@ -643,14 +670,20 @@ struct Deals {
     let sizes = seats.map { $0 == -1 ? view.stock.count : view.hands[$0].count }
     guard sizes.reduce(0,+) == tiles.count else { return }
     for i in sizes.indices { start |= sizes[i] << (5 * i) }
+    if view.count == 2, view.freeLead != true, let first = view.history.first {
+      ceiling = first.openRank
+      let seat = view.nextSeat
+      start |= max(0, view.history.drew[seat] - view.history.highPlayed[seat]) << 15
+    }
     total = completions(start, 0)
   }
   private mutating func completions(_ key: Int, _ index: Int) -> Int {
+    if index == pool.count { ways[key] = 1; return 1 }
     if let n = ways[key] { return n }
     var n = 0
     let choices = allowed[index]
     for i in choices where (key >> (5*i)) & 31 > 0 {
-      n += completions(key - (1 << (5*i)), index + 1)
+      if let next = child(key, index, i) { n += completions(next, index + 1) }
     }
     ways[key] = n
     return n
@@ -663,7 +696,7 @@ struct Deals {
     world.stock = []
     for (j, tile) in pool.enumerated() {
       for i in allowed[j] where (key >> (5*i)) & 31 > 0 {
-        let child = key - (1 << (5*i))
+        guard let child = child(key, j, i) else { continue }
         let weight = ways[child]!
         if rank < weight {
           key = child
@@ -691,6 +724,9 @@ struct Decision {
       text += String(format: " Saldo estimado %+.1f puntos (%d repartos).", mean, samples)
       if let other = alternative, other != move, let value = points[other] {
         text += String(format: " Tu jugada %+.1f. Diferencia %+.1f puntos.", value, mean - value)
+      } else if let next = t.moves.filter({ $0 != move }).max(by: { (points[$0] ?? 0) < (points[$1] ?? 0) }),
+        let value = points[next] {
+        text += next.label + String(format: " estima %+.1f.", value)
       }
     }
     return text

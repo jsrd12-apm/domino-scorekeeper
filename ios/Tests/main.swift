@@ -524,3 +524,26 @@ for _ in 0..<12 {
 }
 replay.memory = nil
 assert(replay.history.last == replay.log.last(where: { $0.move != nil })?.seat)
+
+// Both exposed numbers are exhausted outside. Keep the last connector,
+// force three passes and then close on the following turn.
+var forcedLock = tacticsPosition(1, [Tile(1,2),Tile(2,3),Tile(0,0)],
+  [Tile(4,4),Tile(5,5),Tile(0,4),Tile(4,5),Tile(0,5),Tile(6,6)])
+assert(forcedLock.ends == [1,3])
+let headMove = forcedLock.choose(4)!
+assert(forcedLock.explain(headMove).contains("cabeza"))
+forcedLock.play(headMove)
+for _ in 0..<3 { assert(forcedLock.moves.isEmpty); forcedLock.play(nil) }
+forcedLock.play(forcedLock.choose(4))
+for _ in 0..<4 { forcedLock.play(nil) }
+assert(forcedLock.winningSeat == 0 && forcedLock.finishName == "Tranque")
+var partner = Table(4,false)
+partner.turn = 0
+partner.line = [[1,1]]
+partner.hands[0] = [Tile(1,2),Tile(1,3),Tile(4,5)]
+var info = PublicHistory()
+info.ends = [1,1]
+info.opened[2][2] = 1
+partner.memory = info
+assert(partner.choose(2)?.tile == Tile(1,2))
+assert(Tile(3,2).placement("Jugador 3") == "Última jugada: Jugador 3 · 2:3")
