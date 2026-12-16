@@ -365,7 +365,7 @@ struct PracticeBoard: View {
       } else if !table.done {
         HStack(spacing: 6) {
           Circle().fill(mine ? MesaColor.mint : MesaColor.gold).frame(width: 7, height: 7)
-          Text(mine ? "Toca o arrastra una ficha marcada" : "Tus fichas · \(table.hands[0].count)")
+          Text(mine ? "Toca o arrastra una ficha marcada" : "Tu mano")
           Spacer()
         }.font(.footnote).foregroundStyle(.white.opacity(0.78))
       }

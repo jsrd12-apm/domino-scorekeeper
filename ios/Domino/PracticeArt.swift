@@ -120,9 +120,6 @@ struct Rack: View {
       HStack(spacing: 5) {
         if active { Image(systemName: "arrowtriangle.down.fill").font(.caption2) }
         Text(name).font(.system(size: 13, weight: .semibold))
-        Text("\(count)").font(.system(size: 12, weight: .bold, design: .rounded))
-          .foregroundStyle(MesaColor.night).frame(minWidth: 19, minHeight: 18)
-          .background(color, in: Capsule())
       }.foregroundStyle(lit ? MesaColor.night : color)
         .padding(.horizontal, 6).padding(.vertical, 2)
         .background(lit ? color : Color.black.opacity(0.5), in: Capsule())
