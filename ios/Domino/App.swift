@@ -26,6 +26,14 @@ final class Saved<T: Codable>: ObservableObject {
   }
 }
 @main struct DominoApp: App {
+  init() {
+    let control = UISegmentedControl.appearance()
+    control.backgroundColor = UIColor(MesaColor.night)
+    control.selectedSegmentTintColor = UIColor(MesaColor.mint)
+    control.setTitleTextAttributes([.foregroundColor: UIColor.white], for: .normal)
+    control.setTitleTextAttributes([.foregroundColor: UIColor(MesaColor.night)], for: .selected)
+    UITabBar.appearance().unselectedItemTintColor = UIColor.white.withAlphaComponent(0.85)
+  }
   @Environment(\.scenePhase) private var phase
   @StateObject private var updates = BetaUpdates.forApp()
   @StateObject private var room = GameRoom()
@@ -64,11 +72,29 @@ final class Saved<T: Codable>: ObservableObject {
         if next == .active { Task { await updates.check() } }
       }
       .fullScreenCover(isPresented: $room.showing) { OnlineScreen(room: room) }
-      .preferredColorScheme(atTable ? .dark : .light)
+      .tint(MesaColor.mint)
+      .preferredColorScheme(.dark)
   }
 }
-let ink = [Color(red: 0.04, green: 0.26, blue: 0.74), Color(red: 0.74, green: 0.09, blue: 0.09)]
-let paper = Color(red: 1, green: 0.985, blue: 0.94)
+let ink = [MesaColor.mint, Color(red: 1, green: 0.69, blue: 0.62)]
+let paper = MesaColor.night
+
+extension View {
+  func menuSegments() -> some View {
+    pickerStyle(.segmented).overlay {
+      RoundedRectangle(cornerRadius: 8).stroke(MesaColor.mint, lineWidth: 1)
+        .allowsHitTesting(false)
+    }
+  }
+  func menuSurface() -> some View {
+    scrollContentBackground(.hidden)
+      .background(MesaColor.night.ignoresSafeArea())
+      .toolbarBackground(MesaColor.night, for: .navigationBar, .tabBar)
+      .toolbarBackground(.visible, for: .navigationBar, .tabBar)
+      .toolbarColorScheme(.dark, for: .navigationBar, .tabBar)
+      .tint(MesaColor.mint)
+  }
+}
 struct Paper: View {
   @Binding var b: Book
   let configure: () -> Void
@@ -152,7 +178,7 @@ struct Paper: View {
           Button("Deshacer", systemImage: "arrow.uturn.backward") { undo = true }.disabled(
             (g.hands.isEmpty && g.forced == nil) || b.draft != nil)
         }.frame(minHeight: 44)
-      }.padding(.horizontal).background(paper).navigationBarTitleDisplayMode(.inline)
+      }.padding(.horizontal).background(paper).menuSurface().navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .topBarLeading) {
             Button(action: configure) { Label("Configurar", systemImage: "gearshape").labelStyle(.titleAndIcon) }

@@ -15,7 +15,7 @@ final class OnlineSmoke: XCTestCase {
       XCTAssertTrue(app.staticTexts["Tiempo por turno"].exists)
       app.buttons["Salir"].tap()
     }
-    app.scrollViews.buttons["Práctica"].tap()
+    app.scrollViews.buttons["Jugar contra bots"].tap()
     XCTAssertTrue(app.navigationBars["Práctica"].waitForExistence(timeout: 4))
   }
 

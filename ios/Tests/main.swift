@@ -84,7 +84,7 @@ for mode in 0...3 {
       assert(tiles.count == 28 && Set(tiles).count == 28)
       for k in 1..<t.line.count { assert(t.line[k - 1][1] == t.line[k][0]) }
     }
-    assert(t.passed == t.count || t.hands.contains(where: { $0.isEmpty }))
+    assert(t.blocked || t.hands.contains(where: { $0.isEmpty }))
     if let side = t.winner { assert(t.award == t.pips(1 - side)) }
   }
 }
@@ -284,7 +284,13 @@ func checkProtectedFinish() {
   assert(unseen.count == 6 && t.ends == [5,0])
   var deals = 0, finishes = 0, passes = 0, playable = 0
   func replies(_ state: Table, _ guaranteed: Bool) {
-    assert(!state.done)
+    if state.done {
+      // A risky branch can now strand the last tile before the turn returns.
+      assert(!guaranteed && state.blocked && state.passed == 0)
+      assert(state.hands.joined().allSatisfy { tile in !state.ends.contains(where: tile.matches) })
+      passes += 1
+      return
+    }
     if state.turn == 0 {
       if guaranteed {
         assert(state.ends.contains(5) && state.moves.first?.tile == Tile(2,5))
@@ -372,8 +378,13 @@ func checkTactics() {
   cap.play(exit)
   assert(cap.done && cap.winner == 0 && cap.log.last!.text.contains("Capicúa"))
   assert(cap.award == cap.pips(1))
-  let possible = tacticsPosition(1, [Tile(1,2),Tile(2,3)],
+  var possible = tacticsPosition(1, [Tile(1,2),Tile(2,3)],
     [Tile(3,4),Tile(4,5),Tile(3,5),Tile(0,0),Tile(4,4),Tile(6,6)])
+  assert(possible.line.last == [3,3])
+  assert(!possible.explain(lead).contains("capicúa"))
+  let doubled = possible.line.removeLast()
+  let inner = possible.line.firstIndex { $0[1] == 3 }!
+  possible.line.insert(doubled, at: inner+1)
   assert(possible.explain(lead).contains("Si no cambian"))
   var equal = Table(2,false)
   equal.turn = 0

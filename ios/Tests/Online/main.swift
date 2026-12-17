@@ -67,7 +67,7 @@ for format in Format.allCases {
               copy.state.reveal == nil && copy.legal.allSatisfy { copy.rack.contains($0.tile) })
             if id != d.state.seats[d.state.turn] { assert(copy.legal.isEmpty) }
             let data = String(decoding: try! JSONEncoder().encode(copy), as: UTF8.self)
-            for key in ["stock", "hands", "tip", "missing", "log"] {
+            for key in ["stock", "hands", "tip", "missing", "log", "readings", "drawn", "memory"] {
               assert(!data.contains("\"\(key)\""))
             }
           }
@@ -193,3 +193,21 @@ let newHello = try! JSONEncoder().encode(Wire7(dominoRD7: .hello))
 assert((try? JSONDecoder().decode(Wire7.self, from: oldHello)) == nil)
 assert((try? JSONDecoder().decode(Packet.self, from: newHello)) == nil)
 assert(Options().group >= 700000)
+
+// A placement can finish the hand with all four racks nonempty and no pass.
+do {
+  var s = PublicTable(options: Options(),seats: ids)
+  s.phase = .result
+  s.line = [[4,4],[4,0],[0,1],[1,4],[4,2],[2,3],[3,4],[4,5],[5,6],[6,4]]
+  let rest = Tile.all.filter { t in !s.line.contains { Tile($0[0],$0[1]) == t } }
+  let reveal = [Array(rest[1..<7]),Array(rest[7..<13]),[rest[0]],Array(rest[13...])]
+  s.counts = reveal.map(\.count)
+  s.reveal = reveal
+  s.lastSeat = 2
+  s.lastMove = Move(tile:Tile(4,4),left:true)
+  s.turn = 3
+  s.winningSeat = 2
+  s.notice = "Tranque"
+  let packet = Snapshot(state:s,recipient:"a",rack:reveal[0],legal:[],remaining:0)
+  assert(wire(packet).accepts(local:"a",from:"a",host:"a",humans:Set(ids),previous:nil))
+}

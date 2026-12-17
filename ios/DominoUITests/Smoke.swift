@@ -23,7 +23,7 @@ final class Smoke: XCTestCase {
     XCTAssertTrue(app.staticTexts["42"].firstMatch.waitForExistence(timeout: 5))
     app.tabBars.buttons["Jugar"].tap()
     XCTAssertFalse(app.tabBars.buttons["Práctica"].exists)
-    app.scrollViews.buttons["Práctica"].tap()
+    app.scrollViews.buttons["Jugar contra bots"].tap()
     app.buttons["1 contra 1"].tap()
     app.buttons["Empezar partida"].tap()
 
@@ -37,7 +37,7 @@ final class Smoke: XCTestCase {
     app.launch()
     app.tabBars.buttons["Jugar"].tap()
     XCTAssertFalse(app.tabBars.buttons["Práctica"].exists)
-    app.scrollViews.buttons["Práctica"].tap()
+    app.scrollViews.buttons["Jugar contra bots"].tap()
     let seats = app.descendants(matching: .any)
     let rightSeat = seats["seat-1"].firstMatch
     let across = seats["seat-2"].firstMatch
@@ -103,6 +103,20 @@ final class Smoke: XCTestCase {
     XCTAssertTrue(app.staticTexts["Tu turno"].waitForExistence(timeout: 5))
     XCTAssertTrue(leftSeat.label.contains("4 fichas"))
   }
+  func testEquivalentOpeningPlacesRight() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-testDomino", "-equalOpening", UUID().uuidString]
+    app.launch()
+    app.tabBars.buttons["Jugar"].tap()
+    app.scrollViews.buttons["Jugar contra bots"].tap()
+    let tile = app.buttons["tile-3-6"]
+    XCTAssertTrue(tile.waitForExistence(timeout: 6))
+    tile.tap()
+    let end = app.buttons["end-1"]
+    XCTAssertTrue(end.label.contains("Extremo 2, 3"))
+    XCTAssertTrue(app.staticTexts["lastMove"].label.contains("Última jugada: Tú · 3:6"))
+  }
   func testPasses() {
     continueAfterFailure = false
     let app = XCUIApplication()
@@ -131,7 +145,7 @@ final class Smoke: XCTestCase {
     app.launch()
     app.tabBars.buttons["Jugar"].tap()
     XCTAssertFalse(app.tabBars.buttons["Práctica"].exists)
-    app.scrollViews.buttons["Práctica"].tap()
+    app.scrollViews.buttons["Jugar contra bots"].tap()
     XCTAssertFalse(app.buttons["14 fichas"].exists)
     app.buttons["1 contra 1"].tap()
     let draw = app.switches["Robar hasta poder jugar"].firstMatch
@@ -154,7 +168,7 @@ final class Smoke: XCTestCase {
     app.launch()
     app.tabBars.buttons["Jugar"].tap()
     XCTAssertFalse(app.tabBars.buttons["Práctica"].exists)
-    app.scrollViews.buttons["Práctica"].tap()
+    app.scrollViews.buttons["Jugar contra bots"].tap()
     XCTAssertTrue(app.staticTexts["Tu turno"].waitForExistence(timeout: 6))
     XCTAssertEqual(tiles.count, 14)
     app.buttons["Salir"].tap()
@@ -164,10 +178,34 @@ final class Smoke: XCTestCase {
     let confirm = try XCTUnwrap(app.buttons.matching(identifier: "Salir").allElementsBoundByIndex
       .first(where: { $0.isHittable }))
     confirm.tap()
+    let home = app.scrollViews.buttons["Jugar contra bots"]
+    XCTAssertTrue(home.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Empezar partida"].exists)
+    home.tap()
     XCTAssertTrue(app.staticTexts["14 fichas por jugador · Sin pozo"].waitForExistence(timeout: 5))
     app.buttons["7 fichas"].tap()
     XCTAssertTrue(draw.waitForExistence(timeout: 4))
     XCTAssertEqual(draw.value as? String, "1")
+  }
+  func testCompletedPracticeExitAfterSettings() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-testDomino", "-finish", UUID().uuidString]
+    app.launch()
+    app.tabBars.buttons["Jugar"].tap()
+    let home = app.scrollViews.buttons["Jugar contra bots"]
+    home.tap()
+    app.navigationBars["Práctica"].buttons["Configurar"].tap()
+    app.buttons["Listo"].tap()
+    app.buttons["tile-2-5"].tap()
+    app.buttons["end-0"].tap()
+    XCTAssertTrue(app.buttons["Siguiente mano"].waitForExistence(timeout: 4))
+    app.buttons["Salir"].tap()
+    XCTAssertTrue(app.staticTexts["¿Salir de la mesa y reiniciar el marcador?"].waitForExistence(timeout: 4))
+    try XCTUnwrap(app.buttons.matching(identifier: "Salir").allElementsBoundByIndex
+      .first(where: { $0.isHittable })).tap()
+    XCTAssertTrue(home.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Empezar partida"].exists)
   }
   func testFinishReveal() {
     continueAfterFailure = false
@@ -176,7 +214,7 @@ final class Smoke: XCTestCase {
     app.launch()
     app.tabBars.buttons["Jugar"].tap()
     XCTAssertFalse(app.tabBars.buttons["Práctica"].exists)
-    app.scrollViews.buttons["Práctica"].tap()
+    app.scrollViews.buttons["Jugar contra bots"].tap()
     let seat = app.descendants(matching: .any)["seat-2"].firstMatch
     XCTAssertTrue(seat.waitForExistence(timeout: 6))
     XCTAssertFalse(seat.label.contains("·"))
@@ -190,10 +228,26 @@ final class Smoke: XCTestCase {
       let label = app.descendants(matching: .any)["seat-\(i)"].firstMatch.label
       XCTAssertTrue(label.contains("·") && label.contains("puntos"))
     }
+    XCTAssertTrue(app.staticTexts["tally"].label.contains("puntos para nosotros"))
     XCTAssertTrue(app.staticTexts["tally"].label.contains("Todas las fichas"))
     XCTAssertFalse(app.buttons["Deshacer"].exists)
     app.buttons["Repasar"].tap()
+    let copy = app.buttons["copyAnalysis"]
+    XCTAssertTrue(copy.waitForExistence(timeout: 25))
+    XCTAssertTrue(app.buttons["shareAnalysis"].exists)
+    copy.tap()
+    XCTAssertTrue(app.staticTexts["analysisCopied"].waitForExistence(timeout: 4))
     XCTAssertTrue(app.staticTexts["Sin fichas"].waitForExistence(timeout: 4))
+    let back = app.buttons["reviewBack"]
+    XCTAssertTrue(back.waitForExistence(timeout: 4))
+    back.tap()
+    XCTAssertTrue(app.buttons["Siguiente mano"].waitForExistence(timeout: 4))
+    app.buttons["Siguiente mano"].tap()
+    app.buttons["Repasar"].tap()
+    let last = app.buttons["Repasar última mano"]
+    XCTAssertTrue(last.waitForExistence(timeout: 4))
+    last.tap()
+    XCTAssertTrue(copy.waitForExistence(timeout: 25))
   }
   func testTableSoundSettings() {
     continueAfterFailure = false
@@ -202,7 +256,7 @@ final class Smoke: XCTestCase {
     app.launch()
     app.tabBars.buttons["Jugar"].tap()
     XCTAssertFalse(app.tabBars.buttons["Práctica"].exists)
-    app.scrollViews.buttons["Práctica"].tap()
+    app.scrollViews.buttons["Jugar contra bots"].tap()
     app.navigationBars["Práctica"].buttons["Configurar"].tap()
     let toggle = app.switches["Sonido de fichas"].firstMatch
     XCTAssertTrue(toggle.waitForExistence(timeout: 5))
@@ -216,7 +270,7 @@ final class Smoke: XCTestCase {
     app.launch()
     app.tabBars.buttons["Jugar"].tap()
     XCTAssertFalse(app.tabBars.buttons["Práctica"].exists)
-    app.scrollViews.buttons["Práctica"].tap()
+    app.scrollViews.buttons["Jugar contra bots"].tap()
     app.navigationBars["Práctica"].buttons["Configurar"].tap()
     XCTAssertTrue(toggle.waitForExistence(timeout: 5))
     XCTAssertEqual(toggle.value as? String, "0")

@@ -12,11 +12,11 @@ struct PlayHome: View {
           Bone(a: 5, b: 4, size: 32, vertical: true)
           Text("Jugar").font(.largeTitle.bold()).foregroundStyle(MesaColor.gold)
         }.padding(.vertical)
-        option("Práctica", "Sin conexión", "gamecontroller", practice)
+        option("Jugar contra bots", "(no necesita internet)", "gamecontroller", practice)
         option("Jugar con amigos", "Invitación privada", "person.2.fill") { room.enter(true) }
         option("Jugar en línea", "Búsqueda automática", "globe") { room.enter(false) }
       }.padding(28).frame(maxWidth: 550).background(Rail()).padding()
-    }.frame(maxWidth: .infinity).background(MesaColor.night.ignoresSafeArea())
+    }.frame(maxWidth: .infinity).menuSurface()
   }
   private func option(
     _ title: String, _ detail: String, _ icon: String, _ action: @escaping () -> Void
@@ -32,7 +32,7 @@ struct PlayHome: View {
         Image(systemName: "chevron.right")
       }.foregroundStyle(.white).padding().background(
         MesaColor.felt, in: RoundedRectangle(cornerRadius: 16))
-    }.accessibilityLabel(title)
+    }.accessibilityLabel(title).accessibilityHint(detail)
   }
 }
 
@@ -55,16 +55,16 @@ struct RuleEditor: View {
           Text("2 + 2 bots").tag(2)
           Text("3 + bot").tag(3)
           Text("4 personas").tag(4)
-        }.pickerStyle(.segmented)
+        }.menuSegments()
       }
       Text("Meta de puntos")
       Picker("Meta", selection: $options.target) {
         ForEach([100, 150, 200], id: \.self) { Text("\($0)").tag($0) }
-      }.pickerStyle(.segmented)
+      }.menuSegments()
       Text("Tiempo por turno")
       Picker("Tiempo", selection: $options.seconds) {
         ForEach([15, 30, 60], id: \.self) { Text("\($0) s").tag($0) }
-      }.pickerStyle(.segmented)
+      }.menuSegments()
       Conteo(selection: $options.scoring)
       Text("Al vencer el tiempo se juega una ficha válida, se roba o se pasa automáticamente.")
         .font(.footnote)
@@ -321,7 +321,7 @@ struct TableChat: View {
           }
           Button("Salir de la mesa", role: .destructive) { room.leave() }
         }
-      }.navigationTitle("Chat").toolbar { Button("Cerrar") { room.chatting = false } }
+      }.menuSurface().navigationTitle("Chat").toolbar { Button("Cerrar") { room.chatting = false } }
         .alert("Seguridad", isPresented: $report) {
           Button("Abrir Game Center") { room.profile(reported) }
           Button("Cancelar", role: .cancel) {}
@@ -361,7 +361,7 @@ struct DefaultsScreen: View {
         }.padding(.bottom)
         Text("Para nuevas mesas de práctica y en línea. La meta y el tiempo se aplican en línea.")
         RuleEditor(options: $options).foregroundStyle(.white).tint(MesaColor.mint)
-      }.padding().navigationTitle("Configurar")
+      }.padding().menuSurface().navigationTitle("Configurar")
         .onAppear { options = Options.stored ?? Options() }
         .onChange(of: options) { _, o in o.persist() }
     }
