@@ -4,6 +4,59 @@ private struct MapPiece: Identifiable {
   let id: Tile, point: CGPoint, unit: CGFloat, piece: ChainLayout.Piece
 }
 
+// Fit both practice and online chains using the same fixed-size touch targets.
+struct FittedChain {
+  let unit: CGFloat, centers: [CGPoint], ends: [CGPoint]
+  init(_ chain: ChainLayout, in area: CGRect) {
+    let b = chain.bounds
+    // Include the two touch targets in the fitted rectangle, even when the
+    // current end is the tile at the bend. Leave the hit area unscaled.
+    func extent(_ u: CGFloat) -> CGRect {
+      var rect = b.applying(CGAffineTransform(scaleX: u, y: u))
+      for i in chain.tips.indices {
+        let tip = chain.tips[i]
+        let dir = chain.directions[i]
+        let x = tip.x * u + dir.x * 23
+        let y = tip.y * u + dir.y * 23
+        rect = rect.union(CGRect(x: x - 23, y: y - 23, width: 46, height: 46))
+      }
+      return rect
+    }
+    var u: CGFloat = 0
+    var high: CGFloat = 36
+    for _ in 0..<12 {
+      let mid = (u + high) / 2
+      let rect = extent(mid)
+      if rect.width <= area.width && rect.height <= area.height { u = mid } else { high = mid }
+    }
+    u = max(1, u)
+    unit = u
+    let box = extent(u)
+    let origin = CGPoint(x: area.midX - box.midX, y: area.midY - box.midY)
+    func point(_ pos: CGPoint) -> CGPoint {
+      CGPoint(x: origin.x + u * pos.x, y: origin.y + u * pos.y)
+    }
+    centers = chain.pieces.map { point($0.center) }
+    ends = chain.tips.indices.map { i in
+      let p = point(chain.tips[i])
+      return CGPoint(x: p.x + chain.directions[i].x * 23, y: p.y + chain.directions[i].y * 23)
+    }
+  }
+}
+
+struct TableEnd: View {
+  let value: Int, live: Bool, color: Color
+  var body: some View {
+    Text(String(value)).font(.system(size: live ? 20 : 14, weight: .bold, design: .rounded))
+      .foregroundStyle(live ? MesaColor.night : .white.opacity(0.9))
+      .frame(width: live ? 44 : 26, height: live ? 44 : 26)
+      .background(live ? color : MesaColor.night.opacity(0.52), in: Circle())
+      .overlay(Circle().strokeBorder(live ? .white : .white.opacity(0.4), lineWidth: live ? 2 : 1))
+      .shadow(color: live ? color.opacity(0.55) : .clear, radius: 6)
+      .frame(width: 46, height: 46).contentShape(Circle())
+  }
+}
+
 // All hit targets, drag previews and tiles use the same table coordinates.
 private struct BoardMap {
   let wood: CGRect, tray: CGRect, actions: CGRect
@@ -17,14 +70,15 @@ private struct BoardMap {
     columns = cols
     let rows = ceil(CGFloat(n) / CGFloat(cols))
     let side = horizontal ? min(300, w * 0.4) : w
-    let handHeight = min(horizontal ? h - 104 : h * 0.30, rows * 95 + 10)
+    let actionHeight: CGFloat = 114
+    let handHeight = min(horizontal ? h - actionHeight - 4 : h * 0.30, rows * 95 + 10)
     unit = max(12, min(40, (side - 24) / CGFloat(cols) - 9, (handHeight - 10) / rows / 2 - 6))
     let hand = CGRect(x: w - side, y: h - handHeight, width: side, height: handHeight)
     tray = hand
-    actions = CGRect(x: hand.minX, y: hand.minY - 94, width: side, height: 94)
+    actions = CGRect(x: hand.minX, y: hand.minY - actionHeight, width: side, height: actionHeight)
     let frame = CGRect(
       x: 6, y: 4, width: (horizontal ? w - side : w) - 12,
-      height: (horizontal ? h : hand.minY - 94) - 8)
+      height: (horizontal ? h : hand.minY - actionHeight) - 8)
     wood = frame
     let inset: CGFloat = t.count == 4 ? (frame.height < 240 ? 54 : 69) : 14
     let area = CGRect(
@@ -38,39 +92,12 @@ private struct BoardMap {
     }
     let radius: CGFloat = max(3.5, min(13, floor(area.width / (horizontal ? 40 : 68)) + 0.5))
     let chain = ChainLayout(t, radius: radius)
-    let b = chain.bounds
-    // Include the two touch targets in the fitted rectangle, even when the
-    // current end is the tile at the bend. Leave the hit area unscaled.
-    func extent(_ u: CGFloat) -> CGRect {
-      var rect = b.applying(CGAffineTransform(scaleX: u, y: u))
-      for i in chain.tips.indices {
-        let tip = chain.tips[i]
-        let dir = chain.directions[i]
-        let x = tip.x * u + dir.x * 22
-        let y = tip.y * u + dir.y * 22
-        rect = rect.union(CGRect(x: x - 22, y: y - 22, width: 44, height: 44))
-      }
-      return rect
-    }
-    var u: CGFloat = 0
-    var high: CGFloat = 36
-    for _ in 0..<12 {
-      let mid = (u + high) / 2
-      let rect = extent(mid)
-      if rect.width <= area.width && rect.height <= area.height { u = mid } else { high = mid }
-    }
-    let box = extent(u)
-    func point(_ pos: CGPoint) -> CGPoint {
-      CGPoint(x: area.midX + u * pos.x - box.midX, y: area.midY + u * pos.y - box.midY)
-    }
-    pieces = chain.pieces.map { p in
+    let fit = FittedChain(chain, in: area)
+    pieces = chain.pieces.enumerated().map { i, p in
       let pair = t.line[p.index]
-      return MapPiece(id: Tile(pair[0], pair[1]), point: point(p.center), unit: u * 0.94, piece: p)
+      return MapPiece(id: Tile(pair[0], pair[1]), point: fit.centers[i], unit: fit.unit * 0.94, piece: p)
     }
-    ends = chain.tips.indices.map { i in
-      let p = point(chain.tips[i])
-      return CGPoint(x: p.x + chain.directions[i].x * 22, y: p.y + chain.directions[i].y * 22)
-    }
+    ends = fit.ends
   }
   func handPoint(_ i: Int, count: Int) -> CGPoint {
     let row = i / columns
@@ -161,7 +188,6 @@ struct PracticeBoard: View {
             seats(map)
             chain(map)
             if flight == nil && !table.done { targets(map) }
-            lastPlay(map)
             controls.frame(width: map.actions.width, height: map.actions.height)
               .position(x: map.actions.midX, y: map.actions.midY)
             rack(map)
@@ -190,13 +216,15 @@ struct PracticeBoard: View {
       .onChange(of: table.log.count) { _, _ in clear() }
   }
   private var scoreboard: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: 7) {
       Text(table.count == 4 ? "Nosotros" : "Tú").frame(maxWidth: .infinity, alignment: .trailing)
       Text("\(totals[0])").foregroundStyle(MesaColor.mint).font(.title2.bold())
-      Text("·").foregroundStyle(.secondary)
+      Text("Tu mano · \(table.remaining(0)) pts").font(.caption.bold())
+        .padding(.horizontal, 8).padding(.vertical, 5).background(MesaColor.felt, in: Capsule())
+        .accessibilityIdentifier("ownPips")
       Text("\(totals[1])").foregroundStyle(MesaColor.gold).font(.title2.bold())
       Text(table.count == 4 ? "Ellos" : "Rival").frame(maxWidth: .infinity, alignment: .leading)
-    }.font(.subheadline.bold()).monospacedDigit().padding(.vertical, 4)
+    }.font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7).monospacedDigit().padding(.vertical, 4)
   }
   private func seats(_ map: BoardMap) -> some View {
     let w = map.wood
@@ -211,7 +239,8 @@ struct PracticeBoard: View {
         revealed: table.done ? table.hands[i] : nil,
         name: table.names[i], count: table.hands[i].count, active: !holding && table.turn == i && !table.done,
         last: holding && showingSeat == i,
-        width: top ? min(266, w.width - 80) : min(155, w.height - 50)
+        width: top ? min(266, w.width - 80) : min(155, w.height - 50),
+        team: i == 2 ? MesaColor.mint : MesaColor.gold
       )
       .opacity((table.done && !holding) || mine || i == showingSeat ? 1 : 0.65)
       .scaleEffect(small ? 0.76 : 1)
@@ -269,19 +298,8 @@ struct PracticeBoard: View {
             play(option)
           }
         } label: {
-          let live = option != nil
-          Text("\(table.ends[i])").font(
-            .system(size: live ? 20 : 14, weight: .bold, design: .rounded)
-          )
-          .foregroundStyle(live ? MesaColor.night : .white.opacity(0.83))
-          .frame(width: live ? 34 : 24, height: live ? 34 : 24)
-          .background(live ? color : MesaColor.night.opacity(0.52), in: Circle())
-          .overlay(
-            Circle().strokeBorder(live ? .white : .white.opacity(0.4), lineWidth: live ? 2 : 1)
-          )
-          .shadow(color: live ? color.opacity(0.55) : .clear, radius: 6)
-          .scaleEffect(hovered ? 1.15 : 1)
-          .frame(width: 46, height: 46).contentShape(Circle())
+          TableEnd(value: table.ends[i], live: option != nil, color: color)
+            .scaleEffect(hovered ? 1.1 : 1)
         }.buttonStyle(.plain).disabled(option == nil)
           .accessibilityLabel(
             "Extremo \(i+1), \(table.ends[i])" + (preferred ? ", recomendado" : "")
@@ -290,7 +308,7 @@ struct PracticeBoard: View {
       }
     }
   }
-  private func lastPlay(_ map: BoardMap) -> some View {
+  private var lastPlay: some View {
     let step = table.log.last { $0.move != nil }
     let label =
       step.flatMap { event in event.move?.tile.placement(event.seat == 0 ? "Tú" : "Jugador \(event.seat+1)") }
@@ -303,8 +321,7 @@ struct PracticeBoard: View {
       .padding(.horizontal, 12).padding(.vertical, 5).background(
         .black.opacity(0.26), in: Capsule()
       )
-      .frame(maxWidth: map.wood.width - 60)
-      .position(x: map.wood.midX, y: map.wood.maxY - (map.wood.height < 240 ? 25 : 32))
+
   }
   private var controls: some View {
     VStack(spacing: 2) {
@@ -341,7 +358,8 @@ struct PracticeBoard: View {
               hint = hint == nil ? decision?.move : nil
             } label: {
               Label(hint == nil ? "Ver pista" : "Ocultar", systemImage: "lightbulb.fill")
-                .foregroundStyle(MesaColor.gold)
+                .foregroundStyle(MesaColor.night).padding(.horizontal, 11).frame(height: 38)
+                .background(MesaColor.gold, in: Capsule()).frame(minHeight: 44)
             }.disabled(decision == nil).accessibilityIdentifier("hint")
           }
           if canUndo && !table.done {
@@ -354,6 +372,7 @@ struct PracticeBoard: View {
           }
         }
       }.frame(height: 44).font(.subheadline.bold()).buttonStyle(.plain)
+      lastPlay
       if table.done {
         Text(table.tally).font(.subheadline.bold())
           .foregroundStyle(table.winner == 0 ? MesaColor.mint : MesaColor.gold)

@@ -11,7 +11,7 @@ final class UpdatesSmoke: XCTestCase {
     app.buttons["Acerca de / Actualizaciones"].tap()
     let installed = app.staticTexts["installedVersion"]
     XCTAssertTrue(installed.waitForExistence(timeout: 4))
-    XCTAssertTrue(installed.label.hasPrefix("1.0 (8) · "))
+    XCTAssertTrue(installed.label.hasPrefix("1.0 (9) · "))
     XCTAssertFalse(installed.label.contains("Fecha no disponible"))
     app.buttons["Buscar actualizaciones"].tap()
     XCTAssertTrue(app.staticTexts["Estás al día respecto a la última beta publicada."].waitForExistence(timeout: 4))

@@ -37,7 +37,8 @@ final class Saved<T: Codable>: ObservableObject {
   @Environment(\.scenePhase) private var phase
   @StateObject private var updates = BetaUpdates.forApp()
   @StateObject private var room = GameRoom()
-  @State private var tab = 0
+  @AppStorage("domino.lastTab") private var savedTab = 1
+  @State private var tab = 1
   @State private var practice = false
   @State private var atTable = false
   @StateObject var book = Saved(
@@ -60,14 +61,25 @@ final class Saved<T: Codable>: ObservableObject {
   private var appContent: some View {
       TabView(selection: $tab) {
         Paper(b: $book.value, configure: { tab = 2 }).tabItem { Label("Anotar", systemImage: "square.and.pencil") }.tag(0)
-        PlayHome(room: room) { practice = true }.tabItem { Label("Jugar", systemImage: "suit.club.fill") }.tag(1)
+        PlayHome(room: room, practice: { practice = true }, score: { tab = 0 }).tabItem { Label("Jugar", systemImage: "suit.club.fill") }.tag(1)
         DefaultsScreen(updates: updates).tabItem { Label("Configurar", systemImage: "gearshape") }.badge(updates.status == .newer ? Text("•") : nil).tag(2)
         Records(b: book.value).tabItem { Label("Historial", systemImage: "clock") }.tag(3)
       }.safeAreaInset(edge: .top) {
         if book.error { Text("No se pudo guardar o leer la planilla.").foregroundStyle(.red) }
       }
       .fullScreenCover(isPresented: $practice) { Practice(atTable: $atTable) }
-      .onAppear { room.authenticate() }
+      .onAppear {
+        let testing = CommandLine.arguments.contains("-testDomino")
+        if testing {
+          tab = CommandLine.arguments.contains("-scoreStart") ? 0 : 1
+        } else {
+          tab = book.value.draft == nil ? savedTab : 0
+        }
+        room.authenticate()
+      }
+      .onChange(of: tab) { _, selected in
+        if !CommandLine.arguments.contains("-testDomino") { savedTab = selected }
+      }
       .onChange(of: phase, initial: true) { _, next in
         if next == .active { Task { await updates.check() } }
       }
@@ -76,7 +88,7 @@ final class Saved<T: Codable>: ObservableObject {
       .preferredColorScheme(.dark)
   }
 }
-let ink = [MesaColor.mint, Color(red: 1, green: 0.69, blue: 0.62)]
+let ink = [MesaColor.mint, MesaColor.gold]
 let paper = MesaColor.night
 
 extension View {
@@ -95,6 +107,34 @@ extension View {
       .tint(MesaColor.mint)
   }
 }
+struct ScoreRulesCard: View {
+  let rules: Rules
+  var body: some View {
+    VStack(alignment: .leading, spacing: 7) {
+      HStack {
+        Label("Reglas de la partida", systemImage: "slider.horizontal.3").font(.subheadline.bold())
+        Spacer()
+        Text("Meta \(rules.target)").font(.subheadline.bold()).foregroundStyle(MesaColor.mint)
+      }
+      Divider().overlay(.white.opacity(0.16))
+      if rules.corridoEnabled { points("Pase corrido y capicúa", rules.paso) }
+      if rules.salidaEnabled { points("Pase de salida", rules.extra) }
+      if !rules.hasPasses { Text("Sin bonificaciones") }
+      Label(rules.countAll ? "Se cuentan todas las fichas." : "Solo se cuentan las fichas de los perdedores.",
+            systemImage: "checkmark.circle.fill").foregroundStyle(MesaColor.mint)
+    }.font(.subheadline).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 12)
+      .background(MesaColor.felt.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
+      .accessibilityIdentifier("scoreRules")
+  }
+  private func points(_ title: String, _ amount: Int) -> some View {
+    HStack {
+      Text(title)
+      Spacer()
+      Text("\(amount) pts").bold().monospacedDigit().foregroundStyle(MesaColor.gold)
+    }
+  }
+}
+
 struct Paper: View {
   @Binding var b: Book
   let configure: () -> Void
@@ -108,6 +148,7 @@ struct Paper: View {
   var body: some View {
     NavigationStack {
       VStack(spacing: 6) {
+        ScoreRulesCard(rules: g.rules)
         if let r = g.rotation {
           Text("Torneo · Ronda \(r.round+1) de 3").bold()
           if r.round == 2 && g.winner != nil {
@@ -129,7 +170,11 @@ struct Paper: View {
               Text("\(g.score(i))").font(.system(size: 56, weight: .heavy, design: .rounded))
                 .monospacedDigit()
               if g.winner == nil {
-                Text("Faltan \(max(0,g.rules.target-g.score(i)))").font(.caption)
+                ProgressView(value: Double(min(g.score(i), g.rules.target)), total: Double(g.rules.target))
+                  .tint(ink[i]).padding(.horizontal, 14).padding(.bottom, 6)
+                Text("Faltan \(max(0, g.rules.target - g.score(i)))").font(.subheadline.bold())
+                  .monospacedDigit().padding(.horizontal, 12).padding(.vertical, 4)
+                  .background(ink[i].opacity(0.13), in: Capsule())
               }
             }.foregroundStyle(ink[i]).frame(maxWidth: .infinity)
           }
@@ -144,6 +189,9 @@ struct Paper: View {
               : (g.complete ? "Revancha" : "Siguiente partida")
           ) { b.next() }.buttonStyle(
             .borderedProminent)
+        }
+        if g.hands.isEmpty && b.draft == nil && g.winner == nil {
+          Text("Toca una columna para anotar").font(.subheadline).foregroundStyle(.white.opacity(0.9))
         }
         ledger
         if g.winner == nil {
@@ -168,31 +216,26 @@ struct Paper: View {
           Button("Continuar corrección") { entry = true }
         }
         HStack {
-          if g.rules.hasPasses {
-            Button("Pases", systemImage: "plus.circle") {
-              b.begin(0)
-              entry = true
-            }.disabled(g.winner != nil || b.draft != nil)
+          Button("Nueva partida", systemImage: "plus.rectangle") {
+            options = g.rules
+            setup = true
+          }
+          if g.rotation == nil {
+            Button("Equipos", systemImage: "person.2") { teams = true }
+              .accessibilityLabel("Editar equipos")
           }
           Spacer()
           Button("Deshacer", systemImage: "arrow.uturn.backward") { undo = true }.disabled(
             (g.hands.isEmpty && g.forced == nil) || b.draft != nil)
-        }.frame(minHeight: 44)
+        }.font(.subheadline).lineLimit(1).minimumScaleFactor(0.76).frame(minHeight: 44)
       }.padding(.horizontal).background(paper).menuSurface().navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .topBarLeading) {
             Button(action: configure) { Label("Configurar", systemImage: "gearshape").labelStyle(.titleAndIcon) }
           }
-          ToolbarItem(placement: .principal) { Text("Dominó · A \(g.rules.target)").bold() }
+          ToolbarItem(placement: .principal) { Text("Anotar").bold() }
           ToolbarItem(placement: .topBarTrailing) {
             Menu {
-              if g.rotation == nil {
-                Button("Editar equipos", systemImage: "pencil") { teams = true }
-              }
-              Button("Nueva partida o serie", systemImage: "plus") {
-                options = g.rules
-                setup = true
-              }
               Toggle("Acumulado", isOn: $b.cumulative)
               if !g.hands.isEmpty && g.winner == nil { Button("Terminar antes") { finish = true } }
               ShareLink(item: g.summary)
@@ -241,15 +284,15 @@ struct Paper: View {
                     entry = true
                   }
                 } label: {
-                  Text(cell(n, i)).font(.custom("Noteworthy-Bold", size: 24)).italic()
+                  Text(cell(n, i)).font(.title2.weight(.semibold)).monospacedDigit()
                     .foregroundStyle(ink[i]).frame(maxWidth: .infinity, minHeight: 45).contentShape(
                       Rectangle())
                 }.disabled(b.draft != nil).accessibilityLabel(
                   "Fila \(n+1), \(g.names[i]) " + cell(n, i))
               }
             }.overlay {
-              Rectangle().fill(.blue.opacity(0.35)).frame(width: 1).allowsHitTesting(false)
-            }.overlay(alignment: .bottom) { Rectangle().fill(.blue.opacity(0.3)).frame(height: 1) }
+              Rectangle().fill(.white.opacity(0.25)).frame(width: 1).allowsHitTesting(false)
+            }.overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.15)).frame(height: 1) }
               .id(n)
           }
         }

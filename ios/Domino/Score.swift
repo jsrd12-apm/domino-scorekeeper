@@ -2,6 +2,8 @@ import Foundation
 
 struct Rules: Codable, Equatable {
   var target = 200, best = 1, paso = 25, extra = 10
+  // Anotar is a manual ledger. This records which tiles to total at the table.
+  var countAll = true
   var strict = true
   var corridoEnabled = true, salidaEnabled = true
   var hasPasses: Bool { corridoEnabled || salidaEnabled }
@@ -15,6 +17,7 @@ extension Rules {
     best = try c.decode(Int.self, forKey: .best)
     paso = try c.decode(Int.self, forKey: .paso)
     extra = try c.decode(Int.self, forKey: .extra)
+    countAll = try c.decodeIfPresent(Bool.self, forKey: .countAll) ?? true
     strict = try c.decode(Bool.self, forKey: .strict)
     corridoEnabled = try c.decodeIfPresent(Bool.self, forKey: .corridoEnabled) ?? true
     salidaEnabled = try c.decodeIfPresent(Bool.self, forKey: .salidaEnabled) ?? true

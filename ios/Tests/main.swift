@@ -103,6 +103,18 @@ print("Three pairings and rankings passed")
 func checkPasses() throws {
   let old = Data(#"{"target":200,"best":3,"paso":25,"extra":10,"strict":true}"#.utf8)
   let original = try JSONDecoder().decode(Rules.self, from: old)
+  assert(original.countAll)
+  var manual = Book()
+  assert(manual.game.rules.paso == 25 && manual.game.rules.extra == 10)
+  manual.game.rules.countAll = false
+  manual.draft = Hand(points: "13", pasos: [1, 0], extras: [1, 0])
+  manual.commit()
+  manual = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(manual))
+  assert(!manual.game.rules.countAll && manual.game.score(0) == 48)
+  manual.game.forced = 0
+  manual.next()
+  assert(!manual.game.rules.countAll && !manual.history[0].rules.countAll)
+  print("Manual counting mode, bonus amounts, persistence and rematch passed")
   let h = Hand(points: "9", pasos: [1, 2], extras: [2, 1])
   assert(h.value(0, original) == 54 && h.value(1, original) == 60)
   for salida in [false, true] {
