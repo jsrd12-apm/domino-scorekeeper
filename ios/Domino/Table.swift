@@ -22,6 +22,16 @@ struct Move: Codable, Hashable {
   var tile: Tile, left: Bool
   var label: String { tile.label + (left ? " ←" : " →") }
 }
+extension Move {
+  // Only identical exposed numbers make the two placements interchangeable.
+  // With distinct numbers a tile fitting both still requires a choice.
+  static func automaticEquivalentEnd(_ tile: Tile, legal: [Move], ends: [Int], lastLeft: Bool?) -> Move? {
+    guard ends.count == 2, ends[0] == ends[1] else { return nil }
+    let options = legal.filter { $0.tile == tile }
+    guard options.contains(where: { $0.left }), options.contains(where: { !$0.left }) else { return nil }
+    return options.first { $0.left == (lastLeft ?? false) }
+  }
+}
 struct Step: Codable {
   var seat: Int, text: String, tip: String?
   var move: Move?
@@ -38,16 +48,83 @@ enum PracticeScoring: String, Codable {
   case losing, all
   var label: String { self == .all ? "Contar todas las fichas" : "Contar solo las fichas de los perdedores" }
 }
+// Counts describe public opportunities, never the contents of a rack.
+struct Reading: Codable, Equatable {
+  // Tests/Fit, development seeds 810000..<811200. Joint buckets avoid multiplying
+  // correlated observations. No policy identification or private inputs.
+  static let lifts: [Double] = [
+    0.992831, 1.008207, 1.000000, 1.000000, 1.000000, 1.000000,
+    1.198946, 1.245414, 1.000000, 1.000000, 1.000000, 1.000000,
+    1.298733, 1.394010, 1.000000, 1.000000, 1.000000, 1.000000,
+    0.951799, 0.931959, 0.837727, 0.642785, 1.000000, 1.000000,
+    1.117880, 1.026409, 0.972720, 0.687448, 1.000000, 1.000000,
+    1.263858, 1.004762, 1.054714, 0.772083, 1.000000, 1.000000,
+    0.915186, 0.823372, 0.808921, 0.614554, 0.705570, 0.367302,
+    1.059857, 0.996365, 0.921214, 0.872004, 0.772459, 0.674278,
+    1.228614, 0.903063, 0.996580, 0.846824, 0.728318, 0.932975,
+    0.901180, 1.106550, 0.802226, 0.778712, 0.614173, 0.679509,
+    0.998861, 1.000000, 0.828198, 1.094427, 0.626082, 0.912545,
+    1.173410, 1.000000, 1.037936, 0.963985, 0.792788, 0.937950,
+  ]
+  func weight(_ j: Int) -> Double {
+    let b = bucket(j)
+    return b < 2 ? 1 : Self.lifts[b]
+  }
+
+  var opened = Array(repeating: 0, count: 7)
+  var covered = Array(repeating: 0, count: 7)
+  var skipped = Array(repeating: 0, count: 28)
+
+  mutating func observe(_ m: Move, ends: [Int], voluntary: Bool) {
+    if ends.isEmpty {
+      if voluntary { for x in Set([m.tile.a,m.tile.b]) { opened[x] = 1 } }
+      return
+    }
+    for (j,t) in Tile.all.enumerated() where t != m.tile && (t.matches(ends[0]) || t.matches(ends[1])) {
+      skipped[j] = min(3, skipped[j]+1)
+    }
+    let old = ends[m.left ? 0 : 1], new = m.tile.other(old)
+    if old != new {
+      covered[old] = min(2, covered[old]+1)
+      opened[new] = min(2, opened[new]+1)
+    }
+  }
+  func bucket(_ j: Int) -> Int {
+    let t = Tile.all[j], double = t.a == t.b
+    func count(_ xs: [Int]) -> Int { min(2,xs[t.a] + (double ? 0 : xs[t.b])) }
+    return ((skipped[j]*3 + count(opened))*3 + count(covered))*2 + (double ? 1 : 0)
+  }
+}
+
 struct PublicHistory: Codable {
+  var readings: [Reading]?
+  var leader: Int?
+  var surviving: [Bool]?
+  mutating func draw(_ seat: Int) {
+    drew[seat] += 1
+    readings?[seat] = Reading()
+  }
+  mutating func observe(_ m: Move, by seat: Int, voluntary: Bool) {
+    if readings == nil { readings = Array(repeating: Reading(), count: 4) }
+    readings?[seat].observe(m, ends: ends, voluntary: voluntary)
+    if ends.isEmpty {
+      leader = seat
+      surviving = [voluntary,voluntary]
+    } else if m.tile.a != m.tile.b {
+      surviving?[m.left ? 0 : 1] = false
+    }
+  }
   var first: Tile?
   var drew = [0,0,0,0]
   var highPlayed = [0,0,0,0]
   var last: Int?
+  var lastLeft: Bool?
   var owners = [-1, -1]
   var opened = Array(repeating: Array(repeating: 0, count: 7), count: 4)
   var ends = [Int]()
   mutating func place(_ m: Move, by seat: Int) {
     last = seat
+    lastLeft = m.left
     if let first, m.tile.openRank > first.openRank { highPlayed[seat] += 1 }
     if ends.isEmpty {
       first = m.tile
@@ -73,8 +150,8 @@ struct Table: Codable {
     if let memory { return memory }
     var result = PublicHistory()
     for step in log {
-      if let m = step.move { result.place(m, by: step.seat) }
-      else if step.drawn != nil || step.text == "Roba" { result.drew[step.seat] += 1 }
+      if let m = step.move { result.observe(m, by: step.seat, voluntary: freeLead == true); result.place(m, by: step.seat) }
+      else if step.drawn != nil || step.text == "Roba" { result.draw(step.seat) }
     }
     if result.ends != ends { result.ends = ends }
     return result
@@ -90,8 +167,26 @@ struct Table: Codable {
     guard let b = blocker else { return nil }
     return b % 2 == winner ? b : (b + 1) % count
   }
+  // Legacy saves used a full round of passes. New hands can finish on a placement.
+  var blocked: Bool { done && (passed == count || !hands.contains { $0.isEmpty }) }
+
+  private var locked: Bool {
+    let e = ends
+    if canDraw {
+      // Do not infer stock contents. All seven tiles of each end must be on the line.
+      return Set(e).allSatisfy { x in line.lazy.filter { $0.contains(x) }.count == 7 }
+    }
+    return !hands.contains { rack in rack.contains { $0.matches(e[0]) || $0.matches(e[1]) } }
+  }
+  private mutating func finishBlock(_ b: Int) {
+    let n = (b+1) % count
+    let seat = remaining(b) <= remaining(n) ? b : n
+    done = true
+    winningSeat = seat
+    winner = seat % 2
+  }
   var comparison: String {
-    guard done, passed == count, winningSeat != nil, let b = blocker else { return "" }
+    guard blocked, winningSeat != nil, let b = blocker else { return "" }
     let n = (b + 1) % count
     return "Jugador \(b+1): \(remaining(b)) vs. Jugador \(n+1): \(remaining(n))" +
       (remaining(b) == remaining(n) ? " · Empate, gana quien trancó" : "")
@@ -107,20 +202,25 @@ struct Table: Codable {
   var capicua: Bool {
     guard done, let last = log.last, let m = last.move, hands[last.seat].isEmpty,
       line.count > 1, m.tile.a != m.tile.b else { return false }
-    // Matching both distinct ends leaves two equal ends after going out.
-    return ends[0] == ends[1]
+    // Reconstruct the chain just before the winning move, including legacy
+    // saved hands: a double at either terminal disqualifies capicúa.
+    let before = m.left ? Array(line.dropFirst()) : Array(line.dropLast())
+    return fitsCapicua(m.tile, on: before)
   }
   var finishName: String {
     if capicua { return "Capicúa" }
-    return passed == count ? "Tranque" : "Dominó"
+    return blocked ? "Tranque" : "Dominó"
   }
   func remaining(_ seat: Int) -> Int { hands[seat].reduce(0) { $0 + $1.sum } }
   var tally: String {
-    let sides = count == 4 ? ["Nosotros", "Ellos"] : ["Tú", "Rival"]
+    let sides = count == 4 ? ["nosotros", "ellos"] : ["ti", "el rival"]
     guard let winner else { return "Empate · 0 puntos" }
-    let detail = comparison.isEmpty ? "" : comparison + " · "
-    if rule == .all { return detail + "Todas las fichas · \(pips(0)) + \(pips(1)) = \(award)" }
-    return detail + "\(sides[1 - winner]) · \(award) puntos"
+    let points = award == 1 ? "punto" : "puntos"
+    let recipient = "\(award) \(points) para \(sides[winner])"
+    var details = [String]()
+    if rule == .all { details.append("Todas las fichas · \(pips(0)) + \(pips(1)) = \(award)") }
+    if !comparison.isEmpty { details.append(comparison) }
+    return ([recipient] + details).joined(separator: " · ")
   }
   var hands: [[Tile]], stock: [Tile], draw: Bool, turn = 0, passed = 0
   var line = [[Int]](), missing = [Set<Int>]()
@@ -169,6 +269,20 @@ struct Table: Codable {
       return m
     }
   }
+  var humanMoves: [Move] {
+    let legal = moves
+    guard !line.isEmpty, ends[0] == ends[1] else { return legal }
+    return legal + legal.compactMap { m in
+      let opposite = Move(tile: m.tile, left: !m.left)
+      return legal.contains(opposite) ? nil : opposite
+    }
+  }
+  var lastPlacementLeft: Bool? {
+    log.reversed().compactMap(\.placedLeft).first ?? history.lastLeft
+  }
+  func automaticEnd(for tile: Tile) -> Move? {
+    Move.automaticEquivalentEnd(tile, legal: humanMoves, ends: ends, lastLeft: line.count == 1 ? false : lastPlacementLeft)
+  }
   var canDraw: Bool { draw && !stock.isEmpty }
   func pips(_ side: Int) -> Int {
     hands.indices.filter { $0 % 2 == side }.flatMap { hands[$0] }.reduce(0) { $0 + $1.sum }
@@ -178,12 +292,13 @@ struct Table: Codable {
     let who = turn
     var text = "Paso"
     if let m = move {
-      guard moves.contains(m), let k = hands[who].firstIndex(of: m.tile) else { return }
+      guard (moves.contains(m) || (record && humanMoves.contains(m))), let k = hands[who].firstIndex(of: m.tile) else { return }
       var h = history
+      if record { h.observe(m, by: who, voluntary: freeLead == true) }
       h.place(m, by: who)
       memory = h
       if record { revision = UUID() }
-      let capicua = record && hands[who].count == 1 && fitsBoth(m.tile, ends)
+      let capicua = record && hands[who].count == 1 && fitsCapicua(m.tile, on: line)
       let t = hands[who].remove(at: k)
       if line.isEmpty {
         line = [[t.a, t.b]]
@@ -200,13 +315,13 @@ struct Table: Codable {
         done = true
         winningSeat = who
         winner = who % 2
-      }
+      } else if locked { finishBlock(who) }
     } else {
       guard moves.isEmpty else { return }
       if record { revision = UUID() }
       if canDraw {
         var h = history
-        h.drew[who] += 1
+        h.draw(who)
         memory = h
         hands[who].append(stock.removeLast())
         missing[who] = []
@@ -215,14 +330,7 @@ struct Table: Codable {
       }
       missing[who].formUnion(ends)
       passed += 1
-      if passed == count {
-        done = true
-        let b = history.last ?? who
-        let n = (b + 1) % count
-        let seat = remaining(b) <= remaining(n) ? b : n
-        winningSeat = seat
-        winner = seat % 2
-      }
+      if passed == count { finishBlock(history.last ?? who) }
     }
     if record { log.append(Step(seat: who, text: text, tip: tip, move: move)) }
     if let winner { award = rule == .all ? pips(0) + pips(1) : pips(1 - winner) }
@@ -268,8 +376,10 @@ struct Table: Codable {
     open[index] = move.tile.other(open[index])
     return open
   }
-  private func fitsBoth(_ tile: Tile, _ open: [Int]) -> Bool {
-    open.count == 2 && open[0] != open[1] && Tile(open[0], open[1]) == tile
+  private func fitsCapicua(_ tile: Tile, on chain: [[Int]]) -> Bool {
+    guard chain.count > 1, let l = chain.first, let r = chain.last,
+      l[0] != l[1], r[0] != r[1], l[0] != r[1] else { return false }
+    return Tile(l[0], r[1]) == tile
   }
   private func unseenTiles() -> [Tile] {
     let seen = Set(hands[turn] + line.map { Tile($0[0], $0[1]) })
@@ -302,7 +412,11 @@ struct Table: Codable {
   // Only pursue a bonus on an already protected exit. Rank a locked pair
   // above a possible capicúa whose second end could still be changed.
   private func capicuaSetup(_ move: Move) -> Int {
-    guard let finish = protectedFinish(move), fitsBoth(finish.tile, after(move)) else { return 0 }
+    guard let finish = protectedFinish(move) else { return 0 }
+    let open = after(move)
+    let l = move.left ? [open[0], ends[0]] : line.first!
+    let r = move.left ? line.last! : [ends[1], open[1]]
+    guard fitsCapicua(finish.tile, on: [l, r]) else { return 0 }
     return unseenTiles().contains { tile in
       tile.a != tile.b && (tile.matches(finish.tile.a) || tile.matches(finish.tile.b))
     } ? 1 : 2
@@ -403,7 +517,11 @@ struct Table: Codable {
     if count == 4 && missing[(turn + 2) % 4].contains(v) { score -= 6 }
     return score
   }
-  func heuristic(_ level: Int) -> Move? {
+  // Enable separately only after the paired validation gates pass.
+  static let intermediateValidated = true
+  static let readingValidated = false
+
+  func heuristic(_ level: Int, accompanied: Bool = Table.intermediateValidated) -> Move? {
     var choices = moves
     guard choices.count > 1 else { return choices.first }
     if level == 0 { return choices.randomElement() }
@@ -429,7 +547,12 @@ struct Table: Codable {
       }
     }
     let scores = choices.indices.map { i in
-      blocks[i]?.score ?? rank(choices[i], level)
+      let m = choices[i]
+      let base = blocks[i]?.score ?? rank(m, level)
+      guard accompanied, level == 1, count == 4, !line.isEmpty else { return base }
+      let v = m.tile.other(ends[m.left ? 0 : 1])
+      let support = hands[turn].filter { $0 != m.tile && $0.matches(v) }.count
+      return base + (m.tile.a == m.tile.b ? 4 : 0) + 2 * support
     }
     return choices[scores.indices.max { scores[$0] < scores[$1] }!]
   }
@@ -444,7 +567,7 @@ struct Table: Codable {
         ? "Te toca abrir con el doble más alto." : "Sin dobles, abre con la ficha de más puntos."
     }
     if hands[turn].count == 1 {
-      return fitsBoth(m.tile, ends) ? "¡Capicúa! Sales por cualquiera de las dos puntas."
+      return fitsCapicua(m.tile, on: line) ? "¡Capicúa! Sales por cualquiera de las dos puntas."
         : "Con esta ficha cierras la mano."
     }
     if let odds = blockOdds(m) {
@@ -655,15 +778,26 @@ struct Deals {
     }
     return next
   }
-  private var ways = [0: 1]
-  private(set) var total = 0
-  init(_ view: Table) {
-    self.view = view
+  private let affinity: [[Double]]
+  private var ways = [0: 1.0]
+  private(set) var total = 0.0
+  init(_ view: Table, weighted: Bool = false, expired: () -> Bool = { false }) {
+    self.view = view.observation
     let seats = view.hands.indices.filter { $0 != view.turn } + (view.stock.isEmpty ? [] : [-1])
     bins = seats
     let seen = Set(view.hands[view.turn] + view.line.map { Tile($0[0], $0[1]) })
     let tiles = Tile.all.filter { !seen.contains($0) }
     pool = tiles
+    if weighted, let readings = view.history.readings {
+      affinity = tiles.map { tile in
+        let j = Tile.all.firstIndex(of: tile)!
+        return seats.map { s -> Double in
+          guard s >= 0 else { return 1 }
+          let w = readings[s].weight(j)
+          return view.count == 2 ? sqrt(w) : w
+        }
+      }
+    } else { affinity = [] }
     allowed = tiles.map { tile in
       seats.indices.filter { seats[$0] == -1 || view.allows(tile, at: seats[$0]) }
     }
@@ -675,30 +809,37 @@ struct Deals {
       let seat = view.nextSeat
       start |= max(0, view.history.drew[seat] - view.history.highPlayed[seat]) << 15
     }
-    total = completions(start, 0)
+    total = completions(start, 0, expired)
   }
-  private mutating func completions(_ key: Int, _ index: Int) -> Int {
+  private mutating func completions(_ key: Int, _ index: Int, _ expired: () -> Bool) -> Double {
+    if expired() { return .nan }
     if index == pool.count { ways[key] = 1; return 1 }
     if let n = ways[key] { return n }
-    var n = 0
+    var n = 0.0
     let choices = allowed[index]
     for i in choices where (key >> (5*i)) & 31 > 0 {
-      if let next = child(key, index, i) { n += completions(next, index + 1) }
+      if let next = child(key, index, i) {
+        let w = affinity.isEmpty ? 1 : affinity[index][i]
+        n += w * completions(next, index + 1, expired)
+      }
     }
     ways[key] = n
     return n
   }
   func sample<R: RandomNumberGenerator>(using rng: inout R) -> Table? {
-    guard total > 0 else { return nil }
-    var rank = Int.random(in: 0..<total, using: &rng)
+    guard total.isFinite, total > 0 else { return nil }
+    var rank = affinity.isEmpty ? Double(Int.random(in: 0..<Int(total), using: &rng)) : 0
     var key = start, world = view
     for seat in bins where seat >= 0 { world.hands[seat] = [] }
     world.stock = []
     for (j, tile) in pool.enumerated() {
+      if !affinity.isEmpty { rank = Double.random(in: 0..<ways[key]!, using: &rng) }
+      var selected = false
       for i in allowed[j] where (key >> (5*i)) & 31 > 0 {
         guard let child = child(key, j, i) else { continue }
-        let weight = ways[child]!
+        let weight = ways[child]! * (affinity.isEmpty ? 1 : affinity[j][i])
         if rank < weight {
+          selected = true
           key = child
           if bins[i] < 0 { world.stock.append(tile) }
           else { world.hands[bins[i]].append(tile) }
@@ -706,6 +847,7 @@ struct Deals {
         }
         rank -= weight
       }
+      guard selected else { return nil }
     }
     world.stock.shuffle(using: &rng)
     for i in bins where i >= 0 { world.hands[i].shuffle(using: &rng) }
@@ -714,32 +856,93 @@ struct Deals {
 }
 
 struct Decision {
+  static let estimateExplanation = "Saldo esperado: promedio de los puntos que gana el equipo del jugador de turno menos los que gana el rival, al simular posibles repartos de las fichas ocultas. Un saldo positivo favorece a ese equipo y uno negativo al rival. Es una estimación, no un resultado garantizado."
   let move: Move?
   var samples = 0
   var points = [Move: Double]()
+  var reason: String?
+  func forHumanPlacement(_ t: Table) -> Decision {
+    guard let move, let preferred = t.automaticEnd(for: move.tile) else { return self }
+    // Remove redundant opposite-side alternatives from human advice only.
+    let distinct = points.filter { candidate, _ in
+      (t.automaticEnd(for: candidate.tile) ?? candidate) == candidate
+    }
+    return Decision(move: preferred, samples: samples, points: distinct, reason: preferred == move ? reason : nil)
+  }
   func advice(_ t: Table, alternative: Move? = nil) -> String {
     guard let move else { return "Paso" }
     var text = move.label + " · " + t.explain(move)
+    if let reason { text += " " + reason }
     if let mean = points[move] {
-      text += String(format: " Saldo estimado %+.1f puntos (%d repartos).", mean, samples)
+      text += String(format: " Saldo esperado del equipo: %+.1f puntos.", mean)
       if let other = alternative, other != move, let value = points[other] {
-        text += String(format: " Tu jugada %+.1f. Diferencia %+.1f puntos.", value, mean - value)
-      } else if let next = t.moves.filter({ $0 != move }).max(by: { (points[$0] ?? 0) < (points[$1] ?? 0) }),
+        text += String(format: " Jugada realizada: %+.1f puntos. Diferencia estimada (recomendación menos jugada realizada): %+.1f puntos.", value, mean - value)
+      } else if let next = t.moves.filter({ $0 != move && points[$0] != nil }).max(by: { (points[$0] ?? 0) < (points[$1] ?? 0) }),
         let value = points[next] {
-        text += next.label + String(format: " estima %+.1f.", value)
+        text += " Alternativa: " + next.label + String(format: " (%+.1f puntos).", value)
       }
+    } else {
+      text += " Recomendación por estrategia; sin saldo simulado disponible."
     }
     return text
   }
 }
 
 extension Table {
+  func reviewStepText(_ i: Int) -> String {
+    let step = log[i]
+    if i == log.count - 1, done, !capicua, step.text.hasPrefix("Capicúa · ") {
+      return String(step.text.dropFirst("Capicúa · ".count))
+    }
+    return step.text
+  }
+  // Plain-text review of a completed practice hand. Never export unrevealed racks.
+  func reviewReport(_ reviews: [Int: String]) -> String? {
+    guard done, log.indices.allSatisfy({ reviews[$0] != nil }) else { return nil }
+    var lines = ["DominoRD · Análisis de la mano",
+                 count == 4 ? "2 contra 2" : "1 contra 1",
+                 rule.label, "Resultado: " + finishName]
+    if let winner {
+      let sides = count == 4 ? ["Nosotros", "Ellos"] : ["Tú", "Rival"]
+      lines.append("Ganador: " + sides[winner] + " · " + String(award) + " puntos")
+    }
+    lines += [tally, "", "Fichas al terminar"]
+    for i in hands.indices {
+      let rack = hands[i].map(\.label).joined(separator: ", ")
+      lines.append(names[i] + ": " + (rack.isEmpty ? "Sin fichas" : rack) + " · " + String(remaining(i)) + " puntos")
+    }
+    lines += ["", "Jugadas"]
+    for (i, step) in log.enumerated() {
+      lines.append(String(i+1) + ". " + names[step.seat] + " · " + reviewStepText(i))
+      if let review = reviews[i], !review.isEmpty { lines.append(review) }
+    }
+    lines += ["", Decision.estimateExplanation]
+    return lines.joined(separator: "\n")
+  }
+}
+
+extension Table {
+  func partnerSignal(_ move: Move) -> Int? {
+    guard count == 4, !line.isEmpty else { return nil }
+    let h = history, ally = (turn+2)%4
+    guard let r = h.readings?[ally] else { return nil }
+    let open = after(move)
+    for x in open where !missing[ally].contains(x) && live(x).outside > 0 {
+      let original = h.leader == ally && ends.indices.contains { ends[$0] == x && h.surviving?[$0] == true }
+      let ahead = hands[ally].count < hands[turn].count
+      if (original && line.count <= 8) || (ahead && r.opened[x] > 0) || r.opened[x] >= 2 {
+        return x
+      }
+    }
+    return nil
+  }
   func choose(_ level: Int) -> Move? {
     if level < 3 { return heuristic(level) }
     return observation.search(level, seed: 17).move
   }
   func search(_ level: Int, seed: UInt64, limit: Double? = nil,
-              scores: [Int] = [0,0], target: Int? = nil) -> Decision {
+              scores: [Int] = [0,0], target: Int? = nil,
+              reading: Bool = Table.readingValidated) -> Decision {
     let deadline = limit.map { ProcessInfo.processInfo.systemUptime + $0 }
     func expired() -> Bool {
       Task.isCancelled || (deadline.map { ProcessInfo.processInfo.systemUptime >= $0 } ?? false)
@@ -747,10 +950,17 @@ extension Table {
     let fallback = Decision(move: heuristic(min(2, level)))
     let options = moves
     guard level >= 3, options.count > 1, !expired() else { return fallback }
-    let deals = Deals(self)
+    var deals = Deals(self, weighted: reading, expired: expired)
+    if reading && !expired() && (!deals.total.isFinite || deals.total <= 0) {
+      deals = Deals(self, expired: expired)
+    }
     var rng = DealSeed(x: seed)
     var sums = Array(repeating: 0, count: options.count)
     var utility = sums, completed = 0
+    let signals = reading && count == 4 && !line.isEmpty && hands[turn].count > 1
+      ? options.map { partnerSignal($0) } : []
+    let contested = signals.contains(nil) && signals.contains { $0 != nil }
+    var paired = [[Int]]()
     trials: for _ in 0..<(level == 3 ? 60 : 200) {
       guard !expired(), let deal = deals.sample(using: &rng) else { break }
       var batch = [Int](), values = [Int]()
@@ -769,6 +979,7 @@ extension Table {
       }
       if expired() { break }
       for i in options.indices { sums[i] += batch[i]; utility[i] += values[i] }
+      if contested { paired.append(values) }
       completed += 1
     }
     guard completed > 0 else { return fallback }
@@ -776,7 +987,33 @@ extension Table {
     let preferred = best
     for i in options.indices where utility[i] > utility[best] { best = i }
     if line.isEmpty && utility[best] - utility[preferred] <= completed { best = preferred }
-    var result = Decision(move: options[best], samples: completed)
+    var reason: String?
+    if !signals.isEmpty {
+      let ally = (turn+2)%4, h = history
+      let ahead = hands[ally].count < hands[turn].count
+      let safe = options.indices.filter { signals[$0] != nil }
+      if let protect = safe.max(by: { utility[$0] < utility[$1] }), let x = signals[protect] {
+        let gap = utility[best] - utility[protect]
+        let mean = Double(gap)/Double(completed)
+        let ss = paired.reduce(0.0) { sum, row in
+          let delta = Double(row[best] - row[protect]) - mean
+          return sum + delta*delta
+        }
+        let error = completed > 1 ? sqrt(ss/Double(completed*(completed-1))) : Double.infinity
+        if signals[best] == nil && mean <= (ahead ? 3.0 : 2.0) + 1.96*error &&
+          blockOdds(options[best]) == nil && blockOdds(options[protect]) == nil {
+          best = protect
+        }
+        let name = names[ally]
+        if let kept = signals[best] {
+          let action = h.leader == ally && h.first?.matches(kept) == true ? "salió con" : "abrió"
+          reason = "\(name) \(action) el \(kept). Dejarlo abierto podría ayudarle a salir."
+        } else if gap > 0 {
+          reason = "Aunque \(name) mostró el \(x), los repartos sugieren una ventaja al taparlo."
+        }
+      }
+    }
+    var result = Decision(move: options[best], samples: completed, reason: reason)
     for i in options.indices { result.points[options[i]] = Double(sums[i]) / Double(completed) }
     return result
   }
@@ -829,10 +1066,11 @@ extension Table {
         if h.ends.isEmpty { view.line = [[m.tile.a,m.tile.b]] }
         else if m.left { view.line.insert([m.tile.other(h.ends[0]),h.ends[0]], at: 0) }
         else { view.line.append([h.ends[1],m.tile.other(h.ends[1])]) }
+        h.observe(m, by: i, voluntary: freeLead == true)
         h.place(m, by: i)
         view.passed = 0
       } else if step.drawn != nil || step.text == "Roba" {
-        h.drew[i] += 1
+        h.draw(i)
         view.missing[i] = []
       } else if step.placedLeft != nil { return nil }
       else { view.missing[i].formUnion(h.ends); view.passed += 1 }
@@ -845,3 +1083,31 @@ extension Table {
 extension Tile {
   func placement(_ player: String) -> String { "Última jugada: \(player) · \(a):\(b)" }
 }
+
+#if READING_LAB
+extension Deals {
+  // Forward mass through the completion DAG gives exact marginal probabilities.
+  // Outcomes are joined by the lab after this calculation.
+  func marginal(_ seat: Int) -> [Tile:Double] {
+    precondition(total.isFinite && total > 0)
+    var mass = [start:1.0], result = [Tile:Double]()
+    for (j,tile) in pool.enumerated() {
+      var next = [Int:Double]()
+      result[tile] = 0
+      for (key,p) in mass {
+        for i in allowed[j] where (key >> (5*i)) & 31 > 0 {
+          guard let k = child(key,j,i), let suffix = ways[k], suffix > 0 else { continue }
+          let w = affinity.isEmpty ? 1 : affinity[j][i]
+          let q = p*w*suffix/ways[key]!
+          next[k,default:0] += q
+          if bins[i] == seat { result[tile,default:0] += q }
+        }
+      }
+      mass = next
+    }
+    precondition(abs(mass.values.reduce(0,+)-1) < 1e-8)
+    precondition(abs(result.values.reduce(0,+)-Double(view.hands[seat].count)) < 1e-8)
+    return result
+  }
+}
+#endif

@@ -79,7 +79,7 @@ struct SoundSettings: View {
         } header: {
           Text(completed ? "Conteo · Próxima mano" : "Conteo")
         }
-      }.navigationTitle("Configurar").navigationBarTitleDisplayMode(.inline)
+      }.menuSurface().navigationTitle("Configurar").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Listo") { dismiss() } }
     }
   }

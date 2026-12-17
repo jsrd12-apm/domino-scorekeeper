@@ -140,7 +140,7 @@ struct Dealer {
     let i = state.seat(id, offset: 0)
     return Snapshot(
       state: state, recipient: id, rack: table?.hands[i] ?? [],
-      legal: state.turn == i ? table?.moves ?? [] : [],
+      legal: state.turn == i ? table?.humanMoves ?? [] : [],
       remaining: max(0, min(Double(state.options.seconds), deadline - now)))
   }
   mutating func receive(_ request: Request, from id: String, now: Double) -> Bool {
@@ -148,7 +148,7 @@ struct Dealer {
     switch request.action {
     case .play(let move):
       guard state.phase == .playing, now < deadline, state.seats[state.turn] == id,
-        let t = table, move.map({ t.moves.contains($0) }) ?? t.moves.isEmpty
+        let t = table, move.map({ t.humanMoves.contains($0) }) ?? t.moves.isEmpty
       else { return false }
       advance(move, now: now, automatic: false)
       return true
@@ -234,7 +234,7 @@ struct Dealer {
     state.counts = t.hands.map(\.count)
     state.winningSeat = t.winningSeat
     state.turn = t.turn
-    state.canDraw = t.canDraw
+    state.canDraw = !t.done && t.canDraw
     state.line = t.line
     state.leftCount = t.log.filter { $0.placedLeft == true }.count
     let placement = t.log.last { $0.move != nil }

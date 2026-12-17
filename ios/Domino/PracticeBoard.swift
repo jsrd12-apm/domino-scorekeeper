@@ -126,9 +126,9 @@ struct PracticeBoard: View {
   private func choose(_ tile: Tile) {
     let moves = legal.filter { $0.tile == tile }
     guard !moves.isEmpty else { return }
-    if moves.count == 1 {
+    if let automatic = table.automaticEnd(for: tile) ?? (moves.count == 1 ? moves[0] : nil) {
       clear()
-      play(moves[0])
+      play(automatic)
       return
     }
     if hint?.tile != tile { hint = nil }
@@ -355,7 +355,8 @@ struct PracticeBoard: View {
         }
       }.frame(height: 44).font(.subheadline.bold()).buttonStyle(.plain)
       if table.done {
-        Text(table.tally).font(.subheadline.bold()).foregroundStyle(MesaColor.gold)
+        Text(table.tally).font(.subheadline.bold())
+          .foregroundStyle(table.winner == 0 ? MesaColor.mint : MesaColor.gold)
           .lineLimit(2).minimumScaleFactor(0.72).accessibilityIdentifier("tally")
       } else if !guidance.isEmpty {
         Text(guidance).font(.subheadline.weight(.medium)).foregroundStyle(

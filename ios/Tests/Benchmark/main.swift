@@ -57,7 +57,7 @@ func run(_ label: String, _ a: Int, _ b: Int, all: Bool = false, duel: Bool = fa
       let won = t.winner == side
       row.wins += won ? 1 : 0
       row.net += won ? t.award : -t.award
-      if t.passed == n { row.roles[(t.blocker! % 2 == side ? 0 : 2) + (won ? 0 : 1)] += 1 }
+      if t.blocked { row.roles[(t.blocker! % 2 == side ? 0 : 2) + (won ? 0 : 1)] += 1 }
       if free {
         let k = leading == side ? 0 : 2
         row.lead[k] += forced ? 1 : 0

@@ -49,6 +49,6 @@ struct UpdatesScreen: View {
       } footer: {
         Text("TestFlight gestiona la instalación y las actualizaciones automáticas.")
       }
-    }.navigationTitle("Actualizaciones").navigationBarTitleDisplayMode(.inline)
+    }.menuSurface().navigationTitle("Actualizaciones").navigationBarTitleDisplayMode(.inline)
   }
 }

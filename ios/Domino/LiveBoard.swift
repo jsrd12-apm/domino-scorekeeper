@@ -118,7 +118,13 @@ struct LiveBoard: View {
                 tile in
                 let legal = snap.legal.contains { $0.tile == tile }
                 Button {
-                  selected = tile
+                  let ends = s.line.isEmpty ? [] : [s.line.first![0], s.line.last![1]]
+                  if let move = Move.automaticEquivalentEnd(tile, legal: snap.legal, ends: ends, lastLeft: s.line.count == 1 ? false : s.lastMove?.left) {
+                    selected = nil
+                    act(.play(move))
+                  } else {
+                    selected = tile
+                  }
                 } label: {
                   Bone(
                     a: tile.a, b: tile.b, size: unit, vertical: true,

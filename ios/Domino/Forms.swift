@@ -13,7 +13,7 @@ struct Entry: View {
           Section {
             Picker("Equipo", selection: h.side) {
               ForEach(0..<2, id: \.self) { i in Text(b.game.names[i]).tag(i) }
-            }.pickerStyle(.segmented)
+            }.menuSegments()
             TextField("Puntos", text: h.points).keyboardType(.numberPad).focused($focused).font(
               .largeTitle.bold()
             ).multilineTextAlignment(.center)
@@ -41,7 +41,7 @@ struct Entry: View {
               close()
             }
           }
-        }.scrollDismissesKeyboard(.interactively)
+        }.menuSurface().scrollDismissesKeyboard(.interactively)
           .safeAreaInset(edge: .bottom) {
             if let issue = b.issue(h.wrappedValue) {
               Text(issue).foregroundStyle(.secondary).padding(6)
@@ -89,7 +89,7 @@ struct Teams: View {
             }
           }
         }
-      }.navigationTitle("Equipos").toolbar { Button("Listo") { close() } }.onDisappear {
+      }.menuSurface().navigationTitle("Equipos").toolbar { Button("Listo") { close() } }.onDisappear {
         for i in 0...1 where g.names[i].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           g.names[i] = i == 0 ? "Nosotros" : "Ellos"
         }
@@ -111,7 +111,7 @@ struct Setup: View {
         Picker("Meta rápida", selection: $r.target) {
           ForEach([100, 150, 200, 250], id: \.self) { Text(String($0)).tag($0) }
           if ![100, 150, 200, 250].contains(r.target) { Text(String(r.target)).tag(r.target) }
-        }.pickerStyle(.segmented)
+        }.menuSegments()
         Toggle("Torneo · rotar parejas", isOn: $rotating)
         if rotating {
           Section("Cuatro jugadores · tres partidas") {
@@ -142,7 +142,7 @@ struct Setup: View {
           }
         }
         .disabled(rotating && (clean.contains("") || Set(clean.map { $0.lowercased() }).count < 4))
-      }.navigationTitle("Nueva partida").toolbar { Button("Cancelar") { close() } }
+      }.menuSurface().navigationTitle("Nueva partida").toolbar { Button("Cancelar") { close() } }
         .confirmationDialog(
           "Se perderán la partida sin terminar y el progreso de la serie.", isPresented: $confirm,
           titleVisibility: .visible
@@ -185,7 +185,7 @@ struct Records: View {
         if !b.standings().isEmpty { ranking("Jugadores", b.standings()) }
         Section("Actual") { row(b.game) }
         Section("Anteriores") { ForEach(b.history) { row($0) } }
-      }.navigationTitle("Historial")
+      }.menuSurface().navigationTitle("Historial")
     }
   }
   func ranking(_ title: String, _ rows: [Standing]) -> some View {

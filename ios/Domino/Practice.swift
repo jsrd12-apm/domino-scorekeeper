@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct Practice: View {
   @Environment(\.dismiss) private var dismiss
@@ -55,7 +56,7 @@ struct Practice: View {
               guard saved.value.tips, cached?.0 != key(t) else { return }
               let result = await t.background(4)
               if !Task.isCancelled, playing, saved.value.table.map(key) == key(t) {
-                cached = (key(t), result)
+                cached = (key(t), result.forHumanPlacement(t))
               }
               return
             }
@@ -86,12 +87,26 @@ struct Practice: View {
             ToolbarItem(placement: .topBarLeading) { Button("Salir") { exit = true } }
             ToolbarItem(placement: .topBarTrailing) { Button("Repasar") { review = true } }
           }
-          .sheet(isPresented: $review) { Review(table: t) }
+          .sheet(isPresented: $review) {
+            NavigationStack {
+              Review(table: t, previous: t.done ? nil : saved.value.past.first)
+                .toolbar {
+                  ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                      review = false
+                    } label: {
+                      Image(systemName: "chevron.left").font(.headline)
+                        .frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("Volver").accessibilityIdentifier("reviewBack")
+                  }
+                }
+            }
+          }
           .confirmationDialog(
             "¿Salir de la mesa y reiniciar el marcador?", isPresented: $exit,
             titleVisibility: .visible
           ) {
-            Button("Salir", role: .destructive) { landedStep = nil; saved.value.leave() }
+            Button("Salir", role: .destructive) { landedStep = nil; saved.value.leave(); dismiss() }
           }
         } else {
           config.toolbar { ToolbarItem(placement: .topBarLeading) { Button("Jugar") { dismiss() } } }
@@ -134,12 +149,12 @@ struct Practice: View {
         Picker("Jugadores", selection: $saved.value.seats) {
           Text("1 contra 1").tag(2)
           Text("2 contra 2").tag(4)
-        }.pickerStyle(.segmented)
+        }.menuSegments()
         if saved.value.seats == 2 {
           Picker("Fichas por jugador", selection: $saved.value.duelSize) {
             Text("7 fichas").tag(DuelSize.seven)
             Text("14 fichas").tag(DuelSize.fourteen)
-          }.pickerStyle(.segmented)
+          }.menuSegments()
           if saved.value.duelSize == .seven {
             Toggle("Robar hasta poder jugar", isOn: $saved.value.draw)
           } else {
@@ -181,7 +196,7 @@ struct Practice: View {
           }
         }
       }
-    }
+    }.menuSurface()
   }
   func level(_ name: String, _ i: Int) -> some View {
     Picker(name, selection: $saved.value.levels[i]) {
@@ -195,8 +210,9 @@ struct Practice: View {
     return "Empate"
   }
   func total(_ i: Int, _ t: Table) -> Int { saved.value.totals[i] + (t.winner == i ? t.award : 0) }
-  func play(_ t: Table, _ m: Move?) {
+  func play(_ t: Table, _ chosen: Move?) {
     guard t.turn == 0, !t.done, saved.value.table.map(key) == key(t) else { return }
+    let m = chosen.map { t.automaticEnd(for: $0.tile) ?? $0 }
     saved.value.previous = t
     var tip: String?
     if let m, t.moves.count > 1, cached?.0 == key(t), let decision = cached?.1, let pick = decision.move {
@@ -208,10 +224,39 @@ struct Practice: View {
 }
 struct Review: View {
   let table: Table
+  var previous: Table? = nil
   @State private var reviews = [Int:String]()
+  @State private var copied = false
+  var report: String? { table.reviewReport(reviews) }
   var body: some View {
     List {
+      if let previous {
+        Section {
+          NavigationLink("Repasar última mano") { Review(table: previous) }
+        }
+      }
       if table.done {
+        Section {
+          if let report {
+            ShareLink(item: report) {
+              Label("Compartir análisis", systemImage: "square.and.arrow.up")
+            }.accessibilityIdentifier("shareAnalysis")
+            Button {
+              UIPasteboard.general.string = report
+              copied = true
+            } label: {
+              Label("Copiar análisis", systemImage: "doc.on.doc")
+            }.accessibilityIdentifier("copyAnalysis")
+            if copied {
+              Text("Análisis copiado").font(.caption)
+                .accessibilityIdentifier("analysisCopied")
+            }
+          } else {
+            ProgressView(value: Double(reviews.count), total: Double(max(1, table.log.count))) {
+              Text("Preparando análisis completo…")
+            }
+          }
+        }
         Section(table.finishName) {
           ForEach(table.hands.indices, id: \.self) { i in
             VStack(alignment: .leading, spacing: 8) {
@@ -235,29 +280,69 @@ struct Review: View {
           Text(table.tally).font(.headline)
         }
       }
+      Section("Cómo interpretar el análisis") {
+        Text(Decision.estimateExplanation).font(.callout)
+      }
       Section("Jugadas") {
         ForEach(table.log.indices, id: \.self) { i in
           let step = table.log[i]
           VStack(alignment: .leading) {
-            Text("\(i+1). \(table.names[step.seat]) · \(step.text)").bold()
-            if let tip = reviews[i] { Text(tip).font(.callout).foregroundStyle(.secondary) }
-          }.task(id: table.revision) {
-            guard reviews[i] == nil, let actual = step.move, let view = table.before(i),
-              view.moves.count > 1 else { return }
-            let pick = await view.background(4)
-            guard !Task.isCancelled else { return }
-            reviews[i] = (pick.move == actual ? "Coincide · " : "Alternativa · ") +
-              pick.advice(view, alternative: actual)
+            Text("\(i+1). \(table.names[step.seat]) · \(table.reviewStepText(i))").bold()
+            if let tip = reviews[i], !tip.isEmpty {
+              Text(tip).font(.callout).foregroundStyle(.secondary)
+            } else if reviews[i] == nil {
+              Text("Analizando…").font(.caption).foregroundStyle(.secondary)
+            }
           }
         }
       }
-    }
+    }.menuSurface()
+      .navigationTitle(table.done ? "Análisis de la mano" : "Repasar")
+      .navigationBarTitleDisplayMode(.inline)
+      // A single sequential background analysis covers every row, even those
+      // outside the List viewport; cancellation resumes only missing rows.
+      .task(id: table.revision) {
+        for i in table.log.indices where reviews[i] == nil {
+          guard !Task.isCancelled else { return }
+          let step = table.log[i]
+          guard let actual = step.move else {
+            reviews[i] = step.placedLeft == nil ? "" : "Análisis no disponible para esta jugada guardada."
+            continue
+          }
+          guard let view = table.before(i), view.moves.contains(actual) else {
+            reviews[i] = "No se pudo reconstruir esta posición."
+            continue
+          }
+          guard view.moves.count > 1 else {
+            reviews[i] = "Única jugada legal."
+            continue
+          }
+          let pick = await view.background(4)
+          guard !Task.isCancelled else { return }
+          let evaluated = step.seat == 0 ? view.automaticEnd(for: actual.tile) ?? actual : actual
+          let recommendation = step.seat == 0 ? pick.forHumanPlacement(view) : pick
+          reviews[i] = (recommendation.move == evaluated ? "Coincide · " : "Alternativa · ") +
+            recommendation.advice(view, alternative: evaluated)
+        }
+      }
   }
 }
 
 extension Practice {
   static func initialTraining() -> Training {
     #if DEBUG
+      if CommandLine.arguments.contains("-testDomino") && CommandLine.arguments.contains("-equalOpening") {
+        var game = Training()
+        var t = Table(4, false)
+        let own = [Tile(3,6)] + Array(Tile.all.filter { !$0.matches(6) }.prefix(6))
+        let rest = Tile.all.filter { !own.contains($0) && $0 != Tile(6,6) }
+        t.hands = [Array(own), Array(rest.prefix(7)), Array(rest.dropFirst(7).prefix(7)),
+                   Array(rest.dropFirst(14)) + [Tile(6,6)]]
+        t.turn = 3
+        t.play(Move(tile: Tile(6,6), left: false))
+        game.table = t
+        return game
+      }
       if CommandLine.arguments.contains("-testDomino") && CommandLine.arguments.contains("-finish") {
         var game = Training.fixture()
         game.table!.hands[0] = [Tile(2,5)]
