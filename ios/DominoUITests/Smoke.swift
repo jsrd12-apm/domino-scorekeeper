@@ -1,6 +1,38 @@
 import XCTest
 
 final class Smoke: XCTestCase {
+  func testScorecardCustomization() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-testDomino", "-scoreStart", UUID().uuidString]
+    app.launch()
+    let home = app.buttons["Nueva partida"]
+    XCTAssertTrue(home.waitForExistence(timeout: 6))
+    XCTAssertGreaterThanOrEqual(home.frame.height, 48)
+    XCTAssertGreaterThanOrEqual(app.buttons["Editar equipos"].frame.height, 48)
+    func capture(_ title: String) {
+      let shot = XCTAttachment(screenshot: app.screenshot())
+      shot.name = title
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    capture("Anotar-logo")
+    app.buttons["editTeam-0"].tap()
+    app.buttons["team-0-Celeste"].tap()
+    capture("Anotar-colores")
+    app.buttons["Listo"].tap()
+    app.buttons["editScoreRules"].tap()
+    app.buttons["150"].tap()
+    app.buttons["Guardar"].tap()
+    XCTAssertTrue(app.buttons["editScoreRules"].label.contains("150"))
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(app.buttons["editTeam-0"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["editTeam-0"].label.contains("Celeste"))
+    XCTAssertTrue(app.buttons["editScoreRules"].label.contains("150"))
+    capture("Anotar-personalizado")
+  }
+
   func testWelcomeAndEntry() {
     continueAfterFailure = false
     let app = XCUIApplication()

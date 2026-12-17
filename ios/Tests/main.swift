@@ -140,6 +140,26 @@ func checkPasses() throws {
 }
 try checkPasses()
 
+func checkTeamColors() throws {
+  var book = Book()
+  let legacy = try JSONEncoder().encode(book)
+  assert(!String(decoding: legacy, as: UTF8.self).contains("teamColors"))
+  book = try JSONDecoder().decode(Book.self, from: legacy)
+  assert(book.game.colors == [.mint, .gold])
+  book.game.chooseColor(.gold, for: 0)
+  assert(book.game.colors == [.gold, .mint])
+  book.game.chooseColor(.sky, for: 1)
+  book.game.hands = [Hand(side: 1, points: "42")]
+  book.game.forced = 1
+  book.next()
+  book = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(book))
+  assert(book.game.colors == [.gold, .sky])
+  book.game.chooseColor(.pink, for: 0)
+  assert(book.history[0].colors == [.gold, .sky] && book.history[0].score(1) == 42)
+  print("Legacy colors, team color swap, rematch and historical scores passed")
+}
+try checkTeamColors()
+
 func checkLayout(_ t: Table) {
   for radius: CGFloat in [3.5, 4.5, 5.5, 7.5, 10.5] {
     let l = ChainLayout(t, radius: radius)

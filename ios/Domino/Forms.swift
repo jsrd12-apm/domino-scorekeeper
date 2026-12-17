@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Entry: View {
+  private var ink: [Color] { b.game.ink }
   @Binding var b: Book
   @Environment(\.dismiss) var close
   @FocusState var focused: Bool
@@ -105,12 +106,32 @@ struct Teams: View {
       Form {
         ForEach(0..<2, id: \.self) { i in
           Section("Equipo \(i+1)") {
-            TextField("Equipo", text: $g.names[i]).bold().foregroundStyle(ink[i])
+            TextField("Equipo", text: $g.names[i]).bold().foregroundStyle(g.ink[i])
+              .disabled(g.rotation != nil)
             ForEach(0..<2, id: \.self) { j in
               TextField("Jugador \(j+1) (opcional)", text: $g.players[2 * i + j])
+                .disabled(g.rotation != nil)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+              Text("Color · \(g.colors[i].rawValue)").font(.subheadline.bold()).foregroundStyle(g.ink[i])
+              LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 5)], spacing: 5) {
+                ForEach(TeamColor.allCases, id: \.self) { choice in
+                  Button { g.chooseColor(choice, for: i) } label: {
+                    Circle().fill(choice.color).frame(width: 34, height: 34)
+                      .overlay {
+                        if g.colors[i] == choice {
+                          Image(systemName: "checkmark").bold().foregroundStyle(MesaColor.night)
+                        }
+                      }.frame(width: 44, height: 44).contentShape(Rectangle())
+                  }.buttonStyle(.plain).accessibilityLabel(choice.rawValue)
+                    .accessibilityIdentifier("team-\(i)-\(choice.rawValue)")
+                    .accessibilityAddTraits(g.colors[i] == choice ? .isSelected : [])
+                }
+              }
             }
           }
         }
+        Text("Si eliges el color del otro equipo, se intercambian los colores.").font(.footnote)
       }.menuSurface().navigationTitle("Equipos").toolbar { Button("Listo") { close() } }.onDisappear {
         for i in 0...1 where g.names[i].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           g.names[i] = i == 0 ? "Nosotros" : "Ellos"
@@ -122,6 +143,7 @@ struct Teams: View {
 struct Setup: View {
   @Binding var b: Book
   @Binding var r: Rules
+  var current = false
   @Environment(\.dismiss) var close
   @State var confirm = false
   @State var rotating = false
@@ -145,16 +167,18 @@ struct Setup: View {
             Stepper("Meta · \(r.target)", value: $r.target, in: 50...500)
           }
         }
-        Toggle("Torneo · rotar parejas", isOn: $rotating)
-        if rotating {
-          Section("Cuatro jugadores · tres partidas") {
-            ForEach(0..<4, id: \.self) { i in TextField("Jugador \(i+1)", text: $roster[i]) }
+        if !current {
+          Toggle("Torneo · rotar parejas", isOn: $rotating)
+          if rotating {
+            Section("Cuatro jugadores · tres partidas") {
+              ForEach(0..<4, id: \.self) { i in TextField("Jugador \(i+1)", text: $roster[i]) }
+            }
           }
-        }
-        if !rotating {
-          Picker("Formato", selection: $r.best) {
-            Text("Única").tag(1)
-            ForEach([3, 5, 7, 9], id: \.self) { Text("Mejor de \($0)").tag($0) }
+          if !rotating {
+            Picker("Formato", selection: $r.best) {
+              Text("Única").tag(1)
+              ForEach([3, 5, 7, 9], id: \.self) { Text("Mejor de \($0)").tag($0) }
+            }
           }
         }
         Section("Conteo") {
@@ -168,6 +192,12 @@ struct Setup: View {
           passRule("Pase corrido y capicúa", $r.corridoEnabled, $r.paso, 5...100)
           if r.hasPasses { Toggle("Limitar los pases a la meta", isOn: $r.strict) }
         }
+        if current {
+          if !b.game.hands.isEmpty {
+            Text("Al guardar, se recalculan las bonificaciones de esta partida. Los puntos anotados a mano se conservan.")
+              .font(.footnote)
+          }
+        } else {
         Button("Empezar") {
           if b.game.rotation != nil || (!b.game.hands.isEmpty && b.game.winner == nil)
             || b.draft != nil
@@ -180,11 +210,33 @@ struct Setup: View {
           }
         }
         .disabled(rotating && (clean.contains("") || Set(clean.map { $0.lowercased() }).count < 4))
-      }.menuSurface().navigationTitle("Nueva partida").toolbar { Button("Cancelar") { close() } }
+        }
+      }.menuSurface().navigationTitle(current ? "Reglas del juego" : "Nueva partida")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { close() } }
+          if current {
+            ToolbarItem(placement: .confirmationAction) {
+              Button("Guardar") {
+                var updated = b.game
+                updated.rules = r
+                if (0...1).contains(where: { updated.score($0) != b.game.score($0) }) {
+                  confirm = true
+                } else { start() }
+              }
+            }
+          }
+        }
         .confirmationDialog(
-          "Se perderán la partida sin terminar y el progreso de la serie.", isPresented: $confirm,
+          current ? "¿Aplicar las nuevas reglas y recalcular las bonificaciones ya anotadas?" : "Se perderán la partida sin terminar y el progreso de la serie.", isPresented: $confirm,
           titleVisibility: .visible
-        ) { Button("Empezar de nuevo", role: .destructive) { start() } }
+        ) {
+          if current {
+            Button("Aplicar reglas") { start() }
+          } else {
+            Button("Empezar de nuevo", role: .destructive) { start() }
+          }
+        }
     }
   }
   @ViewBuilder
@@ -198,6 +250,11 @@ struct Setup: View {
     }
   }
   func start() {
+    if current {
+      b.game.rules = r
+      close()
+      return
+    }
     if rotating { r.best = 1 }
     b.next(r)
     if rotating { b.rotate(Rotation(roster: clean)) }
@@ -237,7 +294,8 @@ struct Records: View {
     }
   }
   func row(_ g: Game) -> some View {
-    DisclosureGroup {
+    let ink = g.ink
+    return DisclosureGroup {
       Text(g.summary)
       Text(g.players.filter { !$0.isEmpty }.joined(separator: " · "))
       ShareLink(item: g.summary)

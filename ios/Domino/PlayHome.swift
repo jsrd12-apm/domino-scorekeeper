@@ -1,19 +1,20 @@
 import GameKit
 import SwiftUI
 
-private struct DominoBrand: View {
+struct DominoBrand: View {
+  var compact = false
   var body: some View {
-    HStack(spacing: 11) {
-      HStack(spacing: 4) {
-        Bone(a: 6, b: 6, size: 25, vertical: true).rotationEffect(.degrees(-9)).offset(y: 2)
-        Bone(a: 5, b: 4, size: 25, vertical: true).rotationEffect(.degrees(6)).offset(y: -2)
+    HStack(spacing: compact ? 6 : 11) {
+      HStack(spacing: compact ? 2 : 4) {
+        Bone(a: 6, b: 6, size: compact ? 14 : 25, vertical: true).rotationEffect(.degrees(-9)).offset(y: 2)
+        Bone(a: 5, b: 4, size: compact ? 14 : 25, vertical: true).rotationEffect(.degrees(6)).offset(y: -2)
       }.padding(.horizontal, 4)
       Text("Domino\(Text("RD").foregroundStyle(MesaColor.gold))")
-        .font(.system(size: 38, weight: .heavy, design: .rounded))
+        .font(.system(size: compact ? 23 : 38, weight: .heavy, design: .rounded))
         .foregroundStyle(Color(red: 1, green: 0.98, blue: 0.91))
         .lineLimit(1).minimumScaleFactor(0.62)
         .shadow(color: .black.opacity(0.4), radius: 2, y: 2)
-      Text("🇩🇴").font(.system(size: 35)).fixedSize()
+      Text("🇩🇴").font(.system(size: compact ? 22 : 35)).fixedSize()
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("DominoRD, República Dominicana")

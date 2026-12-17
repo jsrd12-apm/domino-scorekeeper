@@ -34,7 +34,23 @@ struct Hand: Codable, Equatable {
     [base(i), bonus(i, r)].filter { $0 > 0 }.map { String($0) }.joined(separator: " + ")
   }
 }
+enum TeamColor: String, Codable, CaseIterable {
+  case mint = "Menta", gold = "Oro", sky = "Celeste", coral = "Coral"
+  case lavender = "Lavanda", lime = "Lima", pink = "Rosa", ivory = "Marfil"
+}
+
 struct Game: Codable, Identifiable {
+  var teamColors: [TeamColor]?
+  var colors: [TeamColor] {
+    guard let teamColors, teamColors.count == 2 else { return [.mint, .gold] }
+    return teamColors
+  }
+  mutating func chooseColor(_ color: TeamColor, for side: Int) {
+    var pair = colors
+    if pair[1 - side] == color { pair[1 - side] = pair[side] }
+    pair[side] = color
+    teamColors = pair
+  }
   var id = UUID(), date = Date(), names = ["Nosotros", "Ellos"], players = ["", "", "", ""],
     rules = Rules(), prior = [0, 0], hands = [Hand]()
   var forced: Int?
@@ -84,7 +100,7 @@ struct Book: Codable {
   mutating func next(_ rules: Rules? = nil) {
     let current = game
     if current.winner != nil { history.insert(current, at: 0) }
-    game = Game(names: current.names, players: current.players, rules: rules ?? current.rules)
+    game = Game(teamColors: current.teamColors, names: current.names, players: current.players, rules: rules ?? current.rules)
     if rules == nil, var r = current.rotation {
       if r.round < 2 { r.round += 1 } else { r = Rotation(roster: r.roster) }
       rotate(r)
