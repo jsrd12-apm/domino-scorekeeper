@@ -90,18 +90,39 @@ struct PlayHome: View {
 struct QuickGuide: View {
   var body: some View {
     List {
-      Section("En la mesa") {
-        rule("Salida", "Abre el 6·6. Si está en el pozo, sale el doble mayor repartido o, si no hay dobles, la ficha con más puntos. En las demás manos, el ganador sale con cualquier ficha.", "flag.fill")
-        rule("Tu turno", "Toca una ficha en menta. Si encaja en dos puntas distintas, elige una. Con puntas iguales se coloca sola.", "hand.tap")
-        rule("Cabeza", "Si guardas la última ficha que encaja en una punta, nadie más puede cambiarla. Puedes reservarla para salir.", "lock.fill")
-        rule("Tranque", "Cuando nadie puede jugar, se comparan los puntos de quien trancó con los del siguiente jugador. Gana quien tenga menos. Si empatan, gana quien trancó.", "stop.circle")
-        rule("Pozo", "Son las fichas sin repartir. En la modalidad con robo, roba hasta poder jugar o agotar el pozo. Si sigues sin jugada, pasa.", "square.stack")
+      Section {
+        rule("Cuadra la mesa", "El dominó dominicano se juega en pareja, dos contra dos. Tu compañero se sienta frente a ti. Ese es tu frente. Son 28 fichas, del doble blanco (0·0) al doble seis (6·6). Siete por cabeza, sin pozo ni robo.", "person.2.fill")
+        rule("La salida", "¿Te tocó el burro, el 6·6? ¡Tú sales con él! Después de la primera mano, quien ganó sale con la ficha que quiera.", "flag.fill")
+        rule("Pega o pasa", "La vuelta va hacia la derecha. Si hay un 5 en una punta, ahí pega cualquier ficha con un 5. ¿No tienes por dónde? Di «paso» o dale un toquecito a la mesa. Si puedes pegar, te toca jugar.", "hand.tap")
+      } header: {
+        Text("El ABC del juego").font(.title2.bold()).foregroundStyle(.white).textCase(nil)
       }
-      Section("Práctica") {
-        rule("Pistas y repaso", "Activa las pistas al jugar contra bots. En Repasar puedes comparar jugadas y compartir el análisis al terminar la mano.", "lightbulb")
+      Section {
+        rule("Combina con tu frente", "En pareja, lo de siempre es darle juego a tu frente y taparles las fichas a los contrarios. Fíjate en los números que repite cada quien y en los que los ponen a pasar.", "person.2.fill")
+        rule("Repite la salida", "Si tu frente salió con el doble cinco y te toca abrir una punta, vuelve a ponerle el 5 si puedes. Si el 5 sigue ahí, juega por la otra punta para no matarle la salida.", "repeat")
+        rule("Tápale el palo al contrario", "¿El rival insiste con el 4 y ya pasó al 2? Si tienes el 4·2, le tapas el 4 y le dejas el 2. ¡A ver si vuelve a pasar!", "hand.raised")
+        rule("Guarda la cabeza", "Si hay un 6 abierto y tu 2·6 es la última ficha que queda con un 6, esa punta es tuya. Guárdala hasta que te convenga moverla.", "key.fill")
+        rule("¿Tranco o dejo correr?", "Cuenta las fichas que han salido y piensa qué jugadas quedan. Si trancas tú, te cuentas con el de tu derecha. Si calculas que te quedan menos tantos o que empatan, busca el tranque. Si vas pesado, deja una punta abierta y descarga primero.", "lock.fill")
+      } header: {
+        Text("Estrategias de juego").font(.title2.bold()).foregroundStyle(.white).textCase(nil)
       }
-      Section("Anotar una partida real") {
-        rule("Pases", "El pase de salida, el pase corrido y la capicúa son bonificaciones opcionales. El pase corrido y la capicúa valen lo mismo. Acuerden su valor al crear la partida y registren cada pase a favor del equipo que lo gana.", "plus.circle")
+      Section("¿Quién se lleva la mano?") {
+        rule("¡Dominó!", "Sueltas tu última ficha y tu equipo gana la mano. Ahora toca contar los tantos que quedaron.", "checkmark.circle")
+        rule("Tranque", "Ya nadie puede pegar. Si tú trancaste, cuenta tus tantos y compáralos con los del jugador a tu derecha. Gana el que tenga menos. Si quedan iguales, ganas tú por haber trancado.", "lock.fill")
+        rule("Saca la cuenta", "Cada puntito vale uno. Un 4·6 vale 10. Si ustedes ganan y a los rivales les quedan 13 tantos, se anotan 13 al contar solo las de los perdedores. Si cuentan todas y a ustedes les quedan 8, se anotan 21.", "sum")
+        rule("La meta", "¿A cuánto vamos? En Anotar arrancas a 200 y puedes cambiar la meta. En línea elige 100, 150 o 200. En práctica juegas sin meta.", "trophy.fill")
+      }
+      Section("Jugadas calientes") {
+        rule("Capicúa", "Las puntas son 2 y 5. Tu última ficha es el 2·5 y puedes irte por cualquiera de las dos puntas. ¡Capicúa! Las puntas tienen que ser distintas y ninguna de las dos fichas de los extremos puede ser un doble.", "arrow.left.and.right")
+        rule("Chuchazo", "Te vas con la chucha, el doble blanco (0·0). ¡Eso es un chuchazo! En DominoRD no da puntos extra por sí solo.", "bolt.fill")
+        rule("Pase corrido", "Pegas, los otros tres pasan y te vuelve el turno. ¡Juegas otra vez!", "arrow.triangle.2.circlepath")
+        rule("Pase de salida", "Sales y el jugador a tu derecha no tiene con qué pegar. Lo pusiste a pasar de una vez.", "flag.checkered")
+        rule("Los premios en Anotar", "De entrada, la capicúa y el pase corrido valen 25 puntos cada uno. El pase de salida vale 10. Toca «Reglas del juego» para cambiarlos o quitarlos. Al anotar, marca cada premio una sola vez para el equipo que se lo ganó.", "plus.circle")
+      }
+      Section("En DominoRD") {
+        rule("Para pegar en la app", "Toca una ficha marcada en verde. Si pega por dos puntas distintas, escoge por cuál. Si son iguales, la app la coloca por ti.", "hand.tap")
+        rule("Uno contra uno", "Pueden jugar con 14 fichas cada uno o con 7. Con 7, las que sobran forman el pozo. Si juegan con robo y no puedes pegar, roba hasta que puedas o se acabe el pozo. Si el 6·6 quedó en el pozo, sale el doble mayor repartido o, si no hay dobles, la ficha de más tantos.", "square.stack")
+        rule("Pistas y repaso", "¿Estás jugando contra bots? Toca «Ver pista» si tienes dudas. En «Repasar» puedes comparar jugadas y compartir el análisis al terminar la mano. En línea juegas sin pistas.", "lightbulb")
       }
     }.menuSurface().navigationTitle("Guía rápida").navigationBarTitleDisplayMode(.inline)
   }

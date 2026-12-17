@@ -45,7 +45,18 @@ final class Smoke: XCTestCase {
     home.lifetime = .keepAlways
     add(home)
     app.buttons["Guía rápida"].tap()
-    XCTAssertTrue(app.staticTexts["Tranque"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.staticTexts["El ABC del juego"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Cuadra la mesa"].exists)
+    XCTAssertFalse(app.staticTexts["Ojo de mesa"].exists)
+    for title in ["Estrategias de juego", "Repite la salida", "¿Tranco o dejo correr?",
+                  "Tranque", "Capicúa", "Pase de salida", "Pistas y repaso"] {
+      let section = app.staticTexts[title]
+      for _ in 0..<5 {
+        if section.exists && section.isHittable { break }
+        app.swipeUp(velocity: .slow)
+      }
+      XCTAssertTrue(section.exists, "Missing guide entry \(title)")
+    }
     app.buttons["Listo"].tap()
     app.buttons["Anotar una partida real"].tap()
     app.buttons["Anotar para Nosotros"].firstMatch.tap()
