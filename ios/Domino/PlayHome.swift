@@ -1,38 +1,136 @@
 import GameKit
 import SwiftUI
 
+struct DominoBrand: View {
+  var compact = false
+  var body: some View {
+    HStack(spacing: compact ? 6 : 11) {
+      HStack(spacing: compact ? 2 : 4) {
+        Bone(a: 6, b: 6, size: compact ? 14 : 25, vertical: true).rotationEffect(.degrees(-9)).offset(y: 2)
+        Bone(a: 5, b: 4, size: compact ? 14 : 25, vertical: true).rotationEffect(.degrees(6)).offset(y: -2)
+      }.padding(.horizontal, 4)
+      Text("Domino\(Text("RD").foregroundStyle(MesaColor.gold))")
+        .font(.system(size: compact ? 23 : 38, weight: .heavy, design: .rounded))
+        .foregroundStyle(Color(red: 1, green: 0.98, blue: 0.91))
+        .lineLimit(1).minimumScaleFactor(0.62)
+        .shadow(color: .black.opacity(0.4), radius: 2, y: 2)
+      Text("🇩🇴").font(.system(size: compact ? 22 : 35)).fixedSize()
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("DominoRD, República Dominicana")
+    .accessibilityIdentifier("dominoBrand")
+  }
+}
+
+// Measure with the actual width and Dynamic Type size. Every card takes
+// the tallest label's height, even if the menu needs to scroll.
+private struct ModeCards: Layout {
+  let spacing: CGFloat = 14
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width ?? 320
+    let height = subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }.max() ?? 0
+    return CGSize(width: width, height: CGFloat(subviews.count) * height + CGFloat(max(0, subviews.count - 1)) * spacing)
+  }
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard !subviews.isEmpty else { return }
+    let height = (bounds.height + spacing) / CGFloat(subviews.count) - spacing
+    for (index, view) in subviews.enumerated() {
+      view.place(at: CGPoint(x: bounds.minX, y: bounds.minY + CGFloat(index) * (height + spacing)),
+                 anchor: .topLeading, proposal: .init(width: bounds.width, height: height))
+    }
+  }
+}
+
 struct PlayHome: View {
   @ObservedObject var room: GameRoom
   let practice: () -> Void
+  let score: () -> Void
+  @State private var guide = false
   var body: some View {
     ScrollView {
       VStack(spacing: 18) {
-        HStack(spacing: 8) {
-          Bone(a: 6, b: 6, size: 32, vertical: true)
-          Bone(a: 5, b: 4, size: 32, vertical: true)
-          Text("Jugar").font(.largeTitle.bold()).foregroundStyle(MesaColor.gold)
-        }.padding(.vertical)
-        option("Jugar contra bots", "(no necesita internet)", "gamecontroller", practice)
-        option("Jugar con amigos", "Invitación privada", "person.2.fill") { room.enter(true) }
-        option("Jugar en línea", "Búsqueda automática", "globe") { room.enter(false) }
-      }.padding(28).frame(maxWidth: 550).background(Rail()).padding()
+        DominoBrand().padding(.vertical, 12)
+        ModeCards {
+          option("Jugar contra bots", "(no necesita internet)\nCon pistas y repaso.", "gamecontroller", practice)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(MesaColor.gold, lineWidth: 2))
+          option("Jugar con amigos", "Invitación privada por Game Center", "person.2.fill") { room.enter(true) }
+          option("Jugar en línea", "Busca una mesa automáticamente", "globe") { room.enter(false) }
+          option("Anotar una partida real", "Seleccionas los miembros y las reglas del juego.", "square.and.pencil", score)
+        }
+      }.padding(22).frame(maxWidth: 550).background(Rail()).padding()
+      VStack(spacing: 8) {
+        Button { guide = true } label: { Label("Guía rápida", systemImage: "questionmark.circle") }
+      }.font(.headline).buttonStyle(.bordered).controlSize(.large)
     }.frame(maxWidth: .infinity).menuSurface()
+      .sheet(isPresented: $guide) {
+        NavigationStack {
+          QuickGuide().toolbar { Button("Listo") { guide = false } }
+        }
+      }
   }
   private func option(
     _ title: String, _ detail: String, _ icon: String, _ action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
-      HStack(spacing: 14) {
-        Image(systemName: icon).font(.title2).foregroundStyle(MesaColor.mint)
-        VStack(alignment: .leading) {
+      HStack(spacing: 12) {
+        Image(systemName: icon).font(.title2).frame(width: 30).foregroundStyle(MesaColor.mint)
+        VStack(alignment: .leading, spacing: 4) {
           Text(title).font(.headline)
-          Text(detail).font(.caption).foregroundStyle(.white.opacity(0.8))
+          Text(detail).font(.subheadline).foregroundStyle(.white.opacity(0.94)).fixedSize(horizontal: false, vertical: true)
         }
-        Spacer()
+        Spacer(minLength: 0)
         Image(systemName: "chevron.right")
-      }.foregroundStyle(.white).padding().background(
+      }.foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 13)
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(
         MesaColor.felt, in: RoundedRectangle(cornerRadius: 16))
-    }.accessibilityLabel(title).accessibilityHint(detail)
+    }.buttonStyle(.plain).multilineTextAlignment(.leading).accessibilityLabel(title).accessibilityHint(detail)
+  }
+}
+
+struct QuickGuide: View {
+  var body: some View {
+    List {
+      Section {
+        rule("Cuadra la mesa", "El dominó dominicano se juega en pareja, dos contra dos. Tu compañero se sienta frente a ti. Ese es tu frente. Son 28 fichas, del doble blanco (0·0) al doble seis (6·6). Siete por cabeza, sin pozo ni robo.", "person.2.fill")
+        rule("La salida", "¿Te tocó el burro, el 6·6? ¡Tú sales con él! Después de la primera mano, quien ganó sale con la ficha que quiera.", "flag.fill")
+        rule("Pega o pasa", "La vuelta va hacia la derecha. Si hay un 5 en una punta, ahí pega cualquier ficha con un 5. ¿No tienes por dónde? Di «paso» o dale un toquecito a la mesa. Si puedes pegar, te toca jugar.", "hand.tap")
+      } header: {
+        Text("El ABC del juego").font(.title2.bold()).foregroundStyle(.white).textCase(nil)
+      }
+      Section {
+        rule("Combina con tu frente", "En pareja, lo de siempre es darle juego a tu frente y taparles las fichas a los contrarios. Fíjate en los números que repite cada quien y en los que los ponen a pasar.", "person.2.fill")
+        rule("Repite la salida", "Si tu frente salió con el doble cinco y te toca abrir una punta, vuelve a ponerle el 5 si puedes. Si el 5 sigue ahí, juega por la otra punta para no matarle la salida.", "repeat")
+        rule("Tápale el palo al contrario", "¿El rival insiste con el 4 y ya pasó al 2? Si tienes el 4·2, le tapas el 4 y le dejas el 2. ¡A ver si vuelve a pasar!", "hand.raised")
+        rule("Guarda la cabeza", "Si hay un 6 abierto y tu 2·6 es la última ficha que queda con un 6, esa punta es tuya. Guárdala hasta que te convenga moverla.", "key.fill")
+        rule("¿Tranco o dejo correr?", "Cuenta las fichas que han salido y piensa qué jugadas quedan. Si trancas tú, te cuentas con el de tu derecha. Si calculas que te quedan menos tantos o que empatan, busca el tranque. Si vas pesado, deja una punta abierta y descarga primero.", "lock.fill")
+      } header: {
+        Text("Estrategias de juego").font(.title2.bold()).foregroundStyle(.white).textCase(nil)
+      }
+      Section("¿Quién se lleva la mano?") {
+        rule("¡Dominó!", "Sueltas tu última ficha y tu equipo gana la mano. Ahora toca contar los tantos que quedaron.", "checkmark.circle")
+        rule("Tranque", "Ya nadie puede pegar. Si tú trancaste, cuenta tus tantos y compáralos con los del jugador a tu derecha. Gana el que tenga menos. Si quedan iguales, ganas tú por haber trancado.", "lock.fill")
+        rule("Saca la cuenta", "Cada puntito vale uno. Un 4·6 vale 10. Si ustedes ganan y a los rivales les quedan 13 tantos, se anotan 13 al contar solo las de los perdedores. Si cuentan todas y a ustedes les quedan 8, se anotan 21.", "sum")
+        rule("La meta", "¿A cuánto vamos? En Anotar arrancas a 200 y puedes cambiar la meta. En línea elige 100, 150 o 200. En práctica juegas sin meta.", "trophy.fill")
+      }
+      Section("Jugadas calientes") {
+        rule("Capicúa", "Las puntas son 2 y 5. Tu última ficha es el 2·5 y puedes irte por cualquiera de las dos puntas. ¡Capicúa! Las puntas tienen que ser distintas y ninguna de las dos fichas de los extremos puede ser un doble.", "arrow.left.and.right")
+        rule("Chuchazo", "Te vas con la chucha, el doble blanco (0·0). ¡Eso es un chuchazo! En DominoRD no da puntos extra por sí solo.", "bolt.fill")
+        rule("Pase corrido", "Pegas, los otros tres pasan y te vuelve el turno. ¡Juegas otra vez!", "arrow.triangle.2.circlepath")
+        rule("Pase de salida", "Sales y el jugador a tu derecha no tiene con qué pegar. Lo pusiste a pasar de una vez.", "flag.checkered")
+        rule("Los premios en Anotar", "De entrada, la capicúa y el pase corrido valen 25 puntos cada uno. El pase de salida vale 10. Toca «Reglas del juego» para cambiarlos o quitarlos. Al anotar, marca cada premio una sola vez para el equipo que se lo ganó.", "plus.circle")
+      }
+      Section("En DominoRD") {
+        rule("Para pegar en la app", "Toca una ficha marcada en verde. Si pega por dos puntas distintas, escoge por cuál. Si son iguales, la app la coloca por ti.", "hand.tap")
+        rule("Uno contra uno", "Pueden jugar con 14 fichas cada uno o con 7. Con 7, las que sobran forman el pozo. Si juegan con robo y no puedes pegar, roba hasta que puedas o se acabe el pozo. Si el 6·6 quedó en el pozo, sale el doble mayor repartido o, si no hay dobles, la ficha de más tantos.", "square.stack")
+        rule("Pistas y repaso", "¿Estás jugando contra bots? Toca «Ver pista» si tienes dudas. En «Repasar» puedes comparar jugadas y compartir el análisis al terminar la mano. En línea juegas sin pistas.", "lightbulb")
+      }
+    }.menuSurface().navigationTitle("Guía rápida").navigationBarTitleDisplayMode(.inline)
+  }
+  private func rule(_ title: String, _ detail: String, _ icon: String) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Label(title, systemImage: icon).font(.headline).foregroundStyle(MesaColor.mint)
+      Text(detail).font(.body).fixedSize(horizontal: false, vertical: true)
+    }.padding(.vertical, 4)
   }
 }
 
@@ -91,7 +189,7 @@ struct OnlineScreen: View {
           Button {
             draft = s.options
             editing = true
-          } label: { Label("Configurar", systemImage: "gearshape").labelStyle(.titleAndIcon) }
+          } label: { Label("Reglas de la mesa", systemImage: "gearshape").labelStyle(.iconOnly) }
           let mine = s.seat(room.local, offset: 0) % 2
           Text("Nosotros \(s.points[mine])").foregroundStyle(MesaColor.mint)
           Text("Rival \(s.points[1-mine])").foregroundStyle(MesaColor.gold)
@@ -149,6 +247,7 @@ struct OnlineScreen: View {
               ProgressView()
               Button("Cancelar") { room.leave() }
             } else {
+              Text("Reglas de la nueva mesa").font(.headline)
               RuleEditor(options: $room.options)
               Button(room.options.friends ? "Invitar con Game Center" : "Buscar partida") {
                 room.search()
@@ -161,7 +260,7 @@ struct OnlineScreen: View {
     }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .background(MesaColor.night.ignoresSafeArea()).foregroundStyle(.white)
       .tint(MesaColor.mint).preferredColorScheme(.dark)
-      .onAppear { room.checkLogin() }
+      .onAppear { sound.reload(); room.checkLogin() }
       .onChange(of: room.stopped) { _, stopped in
         if stopped {
           editing = false
@@ -183,6 +282,7 @@ struct OnlineScreen: View {
       .sheet(isPresented: $room.chatting) { TableChat(room: room) }
       .sheet(isPresented: $editing) {
         ScrollView {
+          Text("Reglas de la mesa").font(.title2.bold())
           if room.owner && room.view?.state.editable == true {
           RuleEditor(options: $draft, fixed: true)
           Button("Aplicar y confirmar de nuevo") {
@@ -201,11 +301,14 @@ struct OnlineScreen: View {
       }
   }
   @ViewBuilder private func controls(_ s: PublicTable) -> some View {
-    Text("\(s.options.format.title) · \(s.options.seconds) s").font(
-      .footnote)
+    Text("\(s.options.format.title) · Meta \(s.options.target) · \(s.options.seconds) s")
+      .font(.subheadline.bold()).padding(.horizontal, 14).padding(.vertical, 8)
+      .background(MesaColor.felt, in: Capsule())
+    Text("\(s.ready.count) de \(s.options.humans) personas listas")
+      .monospacedDigit().accessibilityIdentifier("readyCount")
     if room.owner && s.editable {
       HStack {
-
+        Button("Cambiar reglas") { draft = s.options; editing = true }
         if s.seats.count == 4 {
           Button("Sortear") { room.act(.shuffle) }
           Button("Rotar parejas") { room.act(.rotate) }
@@ -221,7 +324,7 @@ struct OnlineScreen: View {
       Button(s.phase == .result ? "Siguiente mano" : s.phase == .finished ? "Revancha" : "Comenzar")
       { room.act(.deal) }.buttonStyle(.borderedProminent)
     } else {
-      Text("Esperando a la mesa…")
+      Text(s.ready.count == s.options.humans ? "Esperando al anfitrión…" : "Falta la confirmación de otros jugadores.")
     }
   }
 }
@@ -264,10 +367,13 @@ struct Seating: View {
         } else {
           Image(systemName: bot ? "cpu" : "person.crop.circle.fill").font(.title)
         }
+        if offset == 0 || (s.seats.count == 4 && offset == 2) {
+          Text(offset == 0 ? "Tú" : "Tu pareja").font(.caption.bold())
+        }
         Text(name(id)).bold().lineLimit(1).minimumScaleFactor(0.65)
         Text(
           (id == host ? "Anfitrión · " : "") + (bot || s.ready.contains(id) ? "Listo" : "Pendiente")
-        ).font(.caption2)
+        ).font(.caption)
         if let tiles = s.reveal?[i] {
           LazyVGrid(
             columns: Array(repeating: GridItem(.fixed(12), spacing: 2), count: 7), spacing: 4
@@ -301,6 +407,10 @@ struct TableChat: View {
                 Text("\(room.name(entry.0)) · \(entry.1.rawValue)")
               }
             }
+          }
+        }
+        if !room.restricted {
+          Section("Enviar una frase") {
             ForEach(Phrase.allCases, id: \.self) { phrase in
               Button(phrase.rawValue) { room.say(phrase) }.disabled(room.stopped)
             }
@@ -351,18 +461,35 @@ extension Options {
 struct DefaultsScreen: View {
   @ObservedObject var updates: BetaUpdates
   @State private var options = Options.stored ?? Options()
+  @StateObject private var sound = TableSound()
   var body: some View {
     NavigationStack {
-      ScrollView {
-        NavigationLink {
-          UpdatesScreen(updates: updates)
-        } label: {
-          Label("Acerca de / Actualizaciones", systemImage: "info.circle")
-        }.padding(.bottom)
-        Text("Para nuevas mesas de práctica y en línea. La meta y el tiempo se aplican en línea.")
-        RuleEditor(options: $options).foregroundStyle(.white).tint(MesaColor.mint)
-      }.padding().menuSurface().navigationTitle("Configurar")
-        .onAppear { options = Options.stored ?? Options() }
+      List {
+        Section("Partidas") {
+          NavigationLink {
+            ScrollView {
+              VStack(alignment: .leading, spacing: 14) {
+                Text("Se aplica a las nuevas mesas. La meta y el tiempo solo se usan en línea.")
+                RuleEditor(options: $options)
+              }.padding()
+            }.menuSurface().navigationTitle("Reglas por defecto").navigationBarTitleDisplayMode(.inline)
+          } label: {
+            VStack(alignment: .leading, spacing: 5) {
+              Label("Reglas por defecto", systemImage: "slider.horizontal.3")
+              Text("\(options.format.title) · En línea: \(options.target) puntos, \(options.seconds) s")
+                .font(.subheadline).foregroundStyle(.secondary)
+            }
+          }
+        }
+        Section("Mesa y sonido") { SoundControls(sound: sound) }
+        Section("Ayuda y actualizaciones") {
+          NavigationLink { QuickGuide() } label: { Label("Guía rápida", systemImage: "questionmark.circle") }
+          NavigationLink { UpdatesScreen(updates: updates) } label: {
+            Label("Acerca de / Actualizaciones", systemImage: "info.circle")
+          }
+        }
+      }.menuSurface().navigationTitle("Configurar")
+        .onAppear { options = Options.stored ?? Options(); sound.reload() }
         .onChange(of: options) { _, o in o.persist() }
     }
   }

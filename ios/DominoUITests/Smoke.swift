@@ -1,10 +1,79 @@
 import XCTest
 
 final class Smoke: XCTestCase {
-  func testPlay() {
+  func testScorecardCustomization() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-testDomino", "-scoreStart", UUID().uuidString]
+    app.launch()
+    let home = app.buttons["Nueva partida"]
+    XCTAssertTrue(home.waitForExistence(timeout: 6))
+    XCTAssertGreaterThanOrEqual(home.frame.height, 48)
+    XCTAssertGreaterThanOrEqual(app.buttons["Editar equipos"].frame.height, 48)
+    func capture(_ title: String) {
+      let shot = XCTAttachment(screenshot: app.screenshot())
+      shot.name = title
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    capture("Anotar-logo")
+    app.buttons["editTeam-0"].tap()
+    app.buttons["team-0-Celeste"].tap()
+    capture("Anotar-colores")
+    app.buttons["Listo"].tap()
+    app.buttons["editScoreRules"].tap()
+    app.buttons["150"].tap()
+    app.buttons["Guardar"].tap()
+    XCTAssertTrue(app.buttons["editScoreRules"].label.contains("150"))
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(app.buttons["editTeam-0"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["editTeam-0"].label.contains("Celeste"))
+    XCTAssertTrue(app.buttons["editScoreRules"].label.contains("150"))
+    capture("Anotar-personalizado")
+  }
+
+  func testWelcomeAndEntry() {
     continueAfterFailure = false
     let app = XCUIApplication()
     app.launchArguments = ["-testDomino", UUID().uuidString]
+    app.launch()
+    XCTAssertTrue(app.buttons["Jugar contra bots"].waitForExistence(timeout: 6))
+    XCTAssertTrue(app.descendants(matching: .any)["dominoBrand"].firstMatch.exists)
+    let home = XCTAttachment(screenshot: app.screenshot())
+    home.name = "Jugar"
+    home.lifetime = .keepAlways
+    add(home)
+    app.buttons["Guía rápida"].tap()
+    XCTAssertTrue(app.staticTexts["El ABC del juego"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Cuadra la mesa"].exists)
+    XCTAssertFalse(app.staticTexts["Ojo de mesa"].exists)
+    for title in ["Estrategias de juego", "Repite la salida", "¿Tranco o dejo correr?",
+                  "Tranque", "Capicúa", "Pase de salida", "Pistas y repaso"] {
+      let section = app.staticTexts[title]
+      for _ in 0..<5 {
+        if section.exists && section.isHittable { break }
+        app.swipeUp(velocity: .slow)
+      }
+      XCTAssertTrue(section.exists, "Missing guide entry \(title)")
+    }
+    app.buttons["Listo"].tap()
+    app.buttons["Anotar una partida real"].tap()
+    app.buttons["Anotar para Nosotros"].firstMatch.tap()
+    let save = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Guardar'")).firstMatch
+    XCTAssertTrue(save.waitForExistence(timeout: 4))
+    XCTAssertFalse(save.isEnabled)
+    app.buttons["Anotar 25 puntos"].tap()
+    XCTAssertTrue(save.isEnabled)
+    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '→ 25'")).firstMatch.exists)
+    save.tap()
+    XCTAssertTrue(app.staticTexts["25"].firstMatch.waitForExistence(timeout: 4))
+  }
+
+  func testPlay() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-testDomino", "-scoreStart", UUID().uuidString]
     app.launch()
     let add = app.buttons["Anotar para Nosotros"].firstMatch
     XCTAssertTrue(add.waitForExistence(timeout: 8))
@@ -120,15 +189,14 @@ final class Smoke: XCTestCase {
   func testPasses() {
     continueAfterFailure = false
     let app = XCUIApplication()
-    app.launchArguments = ["-testDomino", UUID().uuidString]
+    app.launchArguments = ["-testDomino", "-scoreStart", UUID().uuidString]
     app.launch()
-    app.buttons["Opciones"].tap()
-    app.buttons["Nueva partida o serie"].tap()
-    for title in ["Pase de salida", "Paso corrido"] {
-      let rule = app.buttons[title]
+    app.buttons["Nueva partida"].tap()
+    for title in ["Pase de salida", "Pase corrido y capicúa"] {
+      let rule = app.switches[title].firstMatch
       XCTAssertTrue(rule.waitForExistence(timeout: 4))
-      rule.tap()
-      XCTAssertEqual(rule.value as? String, "No")
+      rule.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+      XCTAssertEqual(rule.value as? String, "0")
     }
     app.buttons["Empezar"].tap()
     XCTAssertTrue(app.buttons["Anotar para Nosotros"].waitForExistence(timeout: 4))

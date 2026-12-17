@@ -103,6 +103,18 @@ print("Three pairings and rankings passed")
 func checkPasses() throws {
   let old = Data(#"{"target":200,"best":3,"paso":25,"extra":10,"strict":true}"#.utf8)
   let original = try JSONDecoder().decode(Rules.self, from: old)
+  assert(original.countAll)
+  var manual = Book()
+  assert(manual.game.rules.paso == 25 && manual.game.rules.extra == 10)
+  manual.game.rules.countAll = false
+  manual.draft = Hand(points: "13", pasos: [1, 0], extras: [1, 0])
+  manual.commit()
+  manual = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(manual))
+  assert(!manual.game.rules.countAll && manual.game.score(0) == 48)
+  manual.game.forced = 0
+  manual.next()
+  assert(!manual.game.rules.countAll && !manual.history[0].rules.countAll)
+  print("Manual counting mode, bonus amounts, persistence and rematch passed")
   let h = Hand(points: "9", pasos: [1, 2], extras: [2, 1])
   assert(h.value(0, original) == 54 && h.value(1, original) == 60)
   for salida in [false, true] {
@@ -127,6 +139,26 @@ func checkPasses() throws {
   print("Legacy scores and all four pass settings passed")
 }
 try checkPasses()
+
+func checkTeamColors() throws {
+  var book = Book()
+  let legacy = try JSONEncoder().encode(book)
+  assert(!String(decoding: legacy, as: UTF8.self).contains("teamColors"))
+  book = try JSONDecoder().decode(Book.self, from: legacy)
+  assert(book.game.colors == [.mint, .gold])
+  book.game.chooseColor(.gold, for: 0)
+  assert(book.game.colors == [.gold, .mint])
+  book.game.chooseColor(.sky, for: 1)
+  book.game.hands = [Hand(side: 1, points: "42")]
+  book.game.forced = 1
+  book.next()
+  book = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(book))
+  assert(book.game.colors == [.gold, .sky])
+  book.game.chooseColor(.pink, for: 0)
+  assert(book.history[0].colors == [.gold, .sky] && book.history[0].score(1) == 42)
+  print("Legacy colors, team color swap, rematch and historical scores passed")
+}
+try checkTeamColors()
 
 func checkLayout(_ t: Table) {
   for radius: CGFloat in [3.5, 4.5, 5.5, 7.5, 10.5] {

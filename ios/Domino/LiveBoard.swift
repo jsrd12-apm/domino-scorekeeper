@@ -57,29 +57,35 @@ struct LiveBoard: View {
   private var chain: some View {
     GeometryReader { g in
       let map = ChainLayout(line: s.line, leftCount: s.leftCount)
-      let factor = max(
-        1,
-        min(
-          34, (g.size.width - 8) / max(1, map.bounds.width),
-          (g.size.height - 10) / max(1, map.bounds.height)))
+      let fit = FittedChain(map, in: CGRect(origin: .zero, size: g.size))
       let latest = s.lastMove?.left == true ? 0 : s.line.count - 1
       let from = ((s.lastSeat ?? mine) - mine + s.seats.count) % s.seats.count
       let x: CGFloat =
         s.seats.count == 4 && from % 2 == 1 ? (from == 1 ? g.size.width : -g.size.width) : 0
       let y: CGFloat = x == 0 ? (from == 0 ? g.size.height : -g.size.height) : 0
       ZStack {
-        ForEach(map.pieces, id: \.centerKey) { p in
+        ForEach(Array(map.pieces.enumerated()), id: \.element.centerKey) { index, p in
           let v = s.line[p.index]
           Bone(
-            a: v[p.reversed ? 1 : 0], b: v[p.reversed ? 0 : 1], size: factor, vertical: p.vertical,
+            a: v[p.reversed ? 1 : 0], b: v[p.reversed ? 0 : 1], size: fit.unit * 0.94, vertical: p.vertical,
             ring: p.index == latest ? MesaColor.gold : nil
           )
           .accessibilityLabel("Ficha en mesa \(v[0]) y \(v[1])")
-          .position(
-            x: g.size.width / 2 + (p.center.x - map.bounds.midX) * factor,
-            y: g.size.height / 2 + (p.center.y - map.bounds.midY) * factor
-          )
+          .position(fit.centers[index])
           .transition(reduce ? .identity : .offset(x: x, y: y))
+        }
+        if let first = s.line.first, let last = s.line.last {
+          ForEach(fit.ends.indices, id: \.self) { i in
+            let value = i == 0 ? first[0] : last[1]
+            let move = snap.legal.first { $0.tile == selected && $0.left == (i == 0) }
+            Button {
+              if let move { selected = nil; act(.play(move)) }
+            } label: {
+              TableEnd(value: value, live: move != nil, color: MesaColor.mint)
+            }.buttonStyle(.plain).disabled(move == nil)
+              .accessibilityLabel("Extremo \(i+1), \(value)")
+              .accessibilityIdentifier("end-\(i)").position(fit.ends[i])
+          }
         }
       }.frame(width: g.size.width, height: g.size.height)
         .animation(reduce ? nil : .easeOut(duration: 0.3), value: s.line.count)
@@ -94,16 +100,23 @@ struct LiveBoard: View {
         } else {
           Text("Fin de la mano")
         }
-        if let l = s.line.first, let r = s.line.last {
-          Text("◀ \(l[0])  \(r[1]) ▶").foregroundStyle(.white)
-        }
-      }.foregroundStyle(MesaColor.mint)
+        Text("Tu mano · \(snap.rack.reduce(0) { $0 + $1.sum }) pts")
+          .font(.caption.bold()).padding(6).background(MesaColor.felt, in: Capsule())
+      }.foregroundStyle(MesaColor.mint).lineLimit(1).minimumScaleFactor(0.75)
+      if s.phase == .playing {
+        let duration = max(1, s.options.seconds)
+        ProgressView(value: Double(max(0, min(seconds, duration))), total: Double(duration))
+          .tint(seconds <= 5 ? MesaColor.gold : MesaColor.mint)
+          .accessibilityLabel("Tiempo restante").accessibilityIdentifier("turnTimer")
+      }
       if let i = s.lastSeat, let tile = s.lastMove?.tile {
         Text(tile.placement(i == mine ? "Tú" : name(s.seats[i])))
           .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7).accessibilityIdentifier("lastMove")
       }
-      Text(s.notice.isEmpty ? "Salida" : s.notice).foregroundStyle(MesaColor.gold).font(.caption)
-        .lineLimit(1)
+      if s.lastMove?.label != s.notice {
+        Text(s.notice.isEmpty ? "Salida" : s.notice).foregroundStyle(MesaColor.gold).font(.caption)
+          .lineLimit(2).minimumScaleFactor(0.8)
+      }
       GeometryReader { g in
         let columns = min(7, max(1, snap.rack.count))
         let rows = max(1, (snap.rack.count + columns - 1) / columns)
@@ -119,7 +132,11 @@ struct LiveBoard: View {
                 let legal = snap.legal.contains { $0.tile == tile }
                 Button {
                   let ends = s.line.isEmpty ? [] : [s.line.first![0], s.line.last![1]]
-                  if let move = Move.automaticEquivalentEnd(tile, legal: snap.legal, ends: ends, lastLeft: s.line.count == 1 ? false : s.lastMove?.left) {
+                  let choices = snap.legal.filter { $0.tile == tile }
+                  if choices.count == 1, let only = choices.first {
+                    selected = nil
+                    act(.play(only))
+                  } else if let move = Move.automaticEquivalentEnd(tile, legal: snap.legal, ends: ends, lastLeft: s.line.count == 1 ? false : s.lastMove?.left) {
                     selected = nil
                     act(.play(move))
                   } else {
@@ -150,12 +167,8 @@ struct LiveBoard: View {
         } else if myTurn {
           if snap.legal.isEmpty {
             Button(s.canDraw ? "Robar" : "Pasar") { act(.play(nil)) }
-          } else if let selected {
-            ForEach(snap.legal.filter { $0.tile == selected }, id: \.left) { m in
-              Button(
-                s.line.isEmpty ? "Salir con \(m.tile.label)" : m.left ? "Izquierda" : "Derecha"
-              ) { act(.play(m)) }
-            }
+          } else if selected != nil {
+            Text("Toca un extremo marcado").foregroundStyle(MesaColor.mint)
           } else {
             Text("Elige una ficha")
           }

@@ -19,6 +19,10 @@ import SwiftUI
   }
   @Published private(set) var unavailable = false
 
+  func reload() {
+    enabled = defaults.object(forKey: "practice.tapEnabled") as? Bool ?? true
+    volume = defaults.object(forKey: "practice.tapVolume") as? Double ?? 0.70
+  }
   func strike() {
     guard enabled && volume > 0 else { return }
     if players.isEmpty {
@@ -56,6 +60,27 @@ struct SoundSettings: View {
     NavigationStack {
       Form {
         Section {
+          SoundControls(sound: sound)
+        } header: {
+          Text("Mesa de práctica")
+        } footer: {
+          Text("Suena al colocar una ficha en la mesa. Respeta el modo silencio del iPhone.")
+        }
+        Section {
+          Conteo(selection: $rule)
+        } header: {
+          Text(completed ? "Conteo · Próxima mano" : "Conteo")
+        }
+      }.menuSurface().navigationTitle("Sonido y conteo").navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Listo") { dismiss() } }
+    }
+  }
+}
+
+struct SoundControls: View {
+  @ObservedObject var sound: TableSound
+  var body: some View {
+    Group {
           Toggle("Sonido de fichas", isOn: $sound.enabled)
           if sound.enabled {
             HStack {
@@ -69,18 +94,6 @@ struct SoundSettings: View {
               Text("No se pudo reproducir el sonido.").foregroundStyle(.secondary)
             }
           }
-        } header: {
-          Text("Mesa de práctica")
-        } footer: {
-          Text("Suena al colocar una ficha en la mesa. Respeta el modo silencio del iPhone.")
-        }
-        Section {
-          Conteo(selection: $rule)
-        } header: {
-          Text(completed ? "Conteo · Próxima mano" : "Conteo")
-        }
-      }.menuSurface().navigationTitle("Configurar").navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Listo") { dismiss() } }
     }
   }
 }

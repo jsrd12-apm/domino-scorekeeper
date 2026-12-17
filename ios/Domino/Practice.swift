@@ -162,6 +162,25 @@ struct Practice: View {
           }
         }
       }
+      Section("Posiciones") {
+        VStack(spacing: 6) {
+          if saved.value.seats == 4 {
+            Text("Frente · Tu pareja").foregroundStyle(MesaColor.mint)
+            HStack {
+              Text("Jugador 4")
+              Spacer()
+              Bone(a: 6, b: 6, size: 18, vertical: true)
+              Spacer()
+              Text("Jugador 2")
+            }.foregroundStyle(MesaColor.gold)
+          } else {
+            Text("Rival").foregroundStyle(MesaColor.gold)
+            Bone(a: 6, b: 6, size: 18, vertical: true)
+          }
+          Text("Tú").foregroundStyle(MesaColor.mint)
+        }.font(.subheadline.bold()).frame(maxWidth: .infinity).padding(8)
+          .background(MesaColor.felt, in: RoundedRectangle(cornerRadius: 14))
+      }
       Section("Dificultad") {
         if saved.value.seats == 4 {
           level(Table.Seat.right.rawValue, 1)
@@ -170,21 +189,20 @@ struct Practice: View {
         } else {
           level("Rival", 1)
         }
+        DisclosureGroup("Cómo juega cada nivel") {
+          Text("Principiante elige al azar.")
+          Text("Intermedio descarga puntos y busca dobles con apoyo.")
+          Text("Avanzado busca la cabeza y el tranque.")
+          Text("Experto compara jugadas simulando la mano.")
+          Text("Maestro estudia más repartos posibles.")
+        }.font(.subheadline)
         Toggle("Pistas", isOn: $saved.value.tips)
       }
-      Section {
-        Button("Empezar partida") {
-          var options = Options.stored ?? Options()
-          options.format = saved.value.seats == 4 ? .pairs :
-            saved.value.duelSize == .fourteen ? .full : saved.value.draw ? .draw : .block
-          options.humans = min(options.humans, options.format.size)
-          options.scoring = saved.value.rule
-          options.persist()
-          saved.value.deal()
-        }.font(.headline)
-      } footer: {
-        Text("Abre el doble seis. Si está en el pozo, abre el doble mayor o la ficha de más puntos si no hay dobles. Después sale quien ganó con cualquier ficha. En tranque se compara a quien trancó con el siguiente. Gana el menor, y en empate quien trancó.")
-      }
+      Section("Reglas") {
+        Label("Abre el 6·6. Si quedó en el pozo, sale el doble mayor repartido o la ficha de más puntos si no hay dobles.", systemImage: "flag.fill")
+        Label("Después, quien ganó sale con cualquier ficha.", systemImage: "arrow.right.circle")
+        Label("En tranque se cuentan quien trancó y el siguiente. Gana el de menos puntos. El empate favorece a quien trancó.", systemImage: "stop.circle")
+      }.font(.subheadline)
       if !saved.value.past.isEmpty {
         Section("Entrenamiento · \(saved.value.past.count) manos") {
           Text(
@@ -197,6 +215,19 @@ struct Practice: View {
         }
       }
     }.menuSurface()
+      .safeAreaInset(edge: .bottom) {
+        Button("Empezar partida") {
+          var options = Options.stored ?? Options()
+          options.format = saved.value.seats == 4 ? .pairs :
+            saved.value.duelSize == .fourteen ? .full : saved.value.draw ? .draw : .block
+          options.humans = min(options.humans, options.format.size)
+          options.scoring = saved.value.rule
+          options.persist()
+          saved.value.deal()
+        }.font(.headline).buttonStyle(.borderedProminent).tint(MesaColor.mint)
+          .foregroundStyle(MesaColor.night).controlSize(.large)
+          .frame(maxWidth: .infinity).padding(.vertical, 6).background(MesaColor.night)
+      }
   }
   func level(_ name: String, _ i: Int) -> some View {
     Picker(name, selection: $saved.value.levels[i]) {
@@ -228,6 +259,43 @@ struct Review: View {
   @State private var reviews = [Int:String]()
   @State private var copied = false
   var report: String? { table.reviewReport(reviews) }
+  private var summary: some View {
+    let decisions = table.log.indices.filter { i in
+      table.log[i].seat == 0 && (reviews[i]?.hasPrefix("Coincide · ") == true ||
+                                 reviews[i]?.hasPrefix("Alternativa · ") == true)
+    }
+    let others = decisions.filter { reviews[$0]?.hasPrefix("Alternativa · ") == true }
+    return VStack(alignment: .leading, spacing: 8) {
+      if table.done {
+        Text(table.winner.map { $0 == 0 ? "Victoria" : "Derrota" } ?? "Empate")
+          .font(.title2.bold()).foregroundStyle(table.winner == 0 ? MesaColor.mint : MesaColor.gold)
+        Text(table.finishName + " · " + table.tally).font(.headline)
+      }
+      if reviews.count < table.log.count {
+        ProgressView(value: Double(reviews.count), total: Double(table.log.count)) {
+          Text("Analizando \(reviews.count) de \(table.log.count)").monospacedDigit()
+        }.tint(MesaColor.mint)
+      } else if !decisions.isEmpty {
+        Text("Tus decisiones coinciden con la recomendación en \(decisions.count - others.count) de \(decisions.count) casos.")
+        if let i = others.first {
+          Text("Revisa la jugada \(i+1) para comparar otra opción.").foregroundStyle(MesaColor.gold)
+        }
+      } else if !table.done {
+        Text("Aún no hay decisiones tuyas para comparar.")
+      }
+    }.accessibilityIdentifier("reviewSummary")
+  }
+  @ViewBuilder private func detail(_ tip: String) -> some View {
+    let badge = ["Coincide", "Alternativa"].first { tip.hasPrefix($0 + " · ") }
+    if let badge {
+      let color = badge == "Coincide" ? MesaColor.mint : MesaColor.gold
+      Text(badge).font(.caption.bold()).foregroundStyle(MesaColor.night)
+        .padding(.horizontal, 9).padding(.vertical, 4).background(color, in: Capsule())
+      Text(String(tip.dropFirst(badge.count + 3))).font(.callout)
+    } else {
+      Text(tip).font(.callout).foregroundStyle(.secondary)
+    }
+  }
   var body: some View {
     List {
       if let previous {
@@ -235,6 +303,7 @@ struct Review: View {
           NavigationLink("Repasar última mano") { Review(table: previous) }
         }
       }
+      Section { summary }
       if table.done {
         Section {
           if let report {
@@ -250,10 +319,6 @@ struct Review: View {
             if copied {
               Text("Análisis copiado").font(.caption)
                 .accessibilityIdentifier("analysisCopied")
-            }
-          } else {
-            ProgressView(value: Double(reviews.count), total: Double(max(1, table.log.count))) {
-              Text("Preparando análisis completo…")
             }
           }
         }
@@ -277,22 +342,24 @@ struct Review: View {
               }
             }.padding(.vertical, 4)
           }
-          Text(table.tally).font(.headline)
         }
       }
-      Section("Cómo interpretar el análisis") {
-        Text(Decision.estimateExplanation).font(.callout)
+      Section {
+        DisclosureGroup("¿Qué significa el saldo esperado?") {
+          Text(Decision.estimateExplanation).font(.callout)
+        }
       }
       Section("Jugadas") {
         ForEach(table.log.indices, id: \.self) { i in
           let step = table.log[i]
           VStack(alignment: .leading) {
-            Text("\(i+1). \(table.names[step.seat]) · \(table.reviewStepText(i))").bold()
-            if let tip = reviews[i], !tip.isEmpty {
-              Text(tip).font(.callout).foregroundStyle(.secondary)
-            } else if reviews[i] == nil {
-              Text("Analizando…").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+              if let tile = step.move?.tile {
+                Bone(a: tile.a, b: tile.b, size: 21, vertical: false).accessibilityHidden(true)
+              }
+              Text("\(i+1). \(table.names[step.seat]) · \(table.reviewStepText(i))").bold()
             }
+            if let tip = reviews[i], !tip.isEmpty { detail(tip) }
           }
         }
       }
@@ -309,7 +376,15 @@ struct Review: View {
             reviews[i] = step.placedLeft == nil ? "" : "Análisis no disponible para esta jugada guardada."
             continue
           }
-          guard let view = table.before(i), view.moves.contains(actual) else {
+          // Preserve the exact decision shown during play. Recompute older
+          // analyses that still include the removed simulation-count label.
+          if step.seat == 0, let tip = step.tip,
+            tip.hasPrefix("Coincide · ") || tip.hasPrefix("Alternativa · "),
+            !tip.contains(" repartos)"), !tip.contains("Repartos simulados") {
+            reviews[i] = tip
+            continue
+          }
+          guard let view = table.before(i), view.humanMoves.contains(actual) else {
             reviews[i] = "No se pudo reconstruir esta posición."
             continue
           }
