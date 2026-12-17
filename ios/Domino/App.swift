@@ -128,7 +128,7 @@ struct ScoreRulesCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 7) {
       HStack {
-        Label("Reglas del juego", systemImage: "slider.horizontal.3").font(.subheadline.bold())
+        Text("Reglas del juego").font(.subheadline.bold())
         Image(systemName: "pencil").foregroundStyle(.white.opacity(0.8))
         Spacer()
         Text("Meta \(rules.target)").font(.subheadline.bold()).foregroundStyle(MesaColor.mint)
