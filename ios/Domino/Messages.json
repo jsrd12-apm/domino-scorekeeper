@@ -1,0 +1,602 @@
+{
+  "board.bottom": {
+    "es": "Abajo",
+    "en": "Bottom"
+  },
+  "board.left": {
+    "es": "Izquierda",
+    "en": "Left"
+  },
+  "board.right": {
+    "es": "Derecha",
+    "en": "Right"
+  },
+  "board.top": {
+    "es": "Arriba",
+    "en": "Top"
+  },
+  "coach.all": {
+    "es": "Todo",
+    "en": "All"
+  },
+  "coach.available": {
+    "es": "Puedes preparar una cabeza con {m}.",
+    "en": "You can set up a locked end with {m}."
+  },
+  "coach.better": {
+    "es": "Prefería {m}: nos daba mejor resultado.",
+    "en": "I preferred {m}. It worked out better for us."
+  },
+  "coach.block": {
+    "es": "Tranco: me quedan {x} tantos y a ti {n}.",
+    "en": "I block the game. I have {x} pips left and you have {n}."
+  },
+  "coach.blockOdds": {
+    "es": "Tranco: en {x} de {n} repartos posibles ganamos el tranque.",
+    "en": "I block the game. We win the block in {x} of {n} possible deals."
+  },
+  "coach.cap": {
+    "es": "Preparo una posible capicúa.",
+    "en": "I set up a possible double-ended finish."
+  },
+  "coach.close": {
+    "es": "¡Te cierro el {x}! Te quedan {n} aperturas.",
+    "en": "I’m closing the {x}! You have {n} openings left."
+  },
+  "coach.count": {
+    "es": "Resto la mesa y mis fichas de las 28 para saber qué te queda.",
+    "en": "I subtract the board and my rack from 28 to work out what you hold."
+  },
+  "coach.cover": {
+    "es": "Cubro el {x} que abrió un rival.",
+    "en": "I cover the {x} an opponent opened."
+  },
+  "coach.dead": {
+    "es": "El doble {x} queda muerto. Ahora cuentan los tantos del tranque.",
+    "en": "Double {x} is dead. Now the pip count matters in a blocked game."
+  },
+  "coach.double": {
+    "es": "Protejo un doble en peligro.",
+    "en": "I protect a double at risk."
+  },
+  "coach.enable": {
+    "es": "Con coach",
+    "en": "Play with a coach"
+  },
+  "coach.errors": {
+    "es": "Solo errores",
+    "en": "Mistakes only"
+  },
+  "coach.even": {
+    "es": "No veo una diferencia clara entre las opciones.",
+    "en": "I don’t see a clear difference between the options."
+  },
+  "coach.force": {
+    "es": "Dejo el {x}: el siguiente ya pasó con ese número.",
+    "en": "I leave {x} open. The next player already passed on it."
+  },
+  "coach.good": {
+    "es": "¡Buena jugada! Esa misma elegí.",
+    "en": "Good play! That was my pick too."
+  },
+  "coach.head": {
+    "es": "Preparo una cabeza.",
+    "en": "I set up a locked end."
+  },
+  "coach.hunt": {
+    "es": "Tengo el doble {x} con otros tres. Si guardas tus tres, me lo matas.",
+    "en": "I have double {x} and three more. Keep your three to kill the double."
+  },
+  "coach.keep": {
+    "es": "Te dejo el {x} abierto.",
+    "en": "I keep {x} open for you."
+  },
+  "coach.kill": {
+    "es": "¡Te maté el doble {x}! Ya no te puedes ir.",
+    "en": "I killed your double {x}! You can’t go out now."
+  },
+  "coach.lead": {
+    "es": "Salí al {x}. Tenlo en cuenta.",
+    "en": "I led with {x}. Keep it in mind."
+  },
+  "coach.lock": {
+    "es": "Puedes trancar con {m}. Cuenta los tantos primero.",
+    "en": "You can block with {m}. Count the pips first."
+  },
+  "coach.loss": {
+    "es": "Con esa pierdes la mano si respondo bien. Ganabas con {m}.",
+    "en": "With that move you lose against best play. {m} would win."
+  },
+  "coach.mute": {
+    "es": "Silencio",
+    "en": "Silent"
+  },
+  "coach.name": {
+    "es": "Coach",
+    "en": "Coach"
+  },
+  "coach.noMove": {
+    "es": "Te dejo sin jugada.",
+    "en": "I leave you without a play."
+  },
+  "coach.oneLeft": {
+    "es": "Te cierro el {x}: te queda una apertura.",
+    "en": "I close the {x}. You have one opening left."
+  },
+  "coach.out": {
+    "es": "¡Dominó! Me voy con esta ficha.",
+    "en": "Domino! That’s my last tile."
+  },
+  "coach.partner": {
+    "es": "Juego de frente contigo, a nivel Maestro. ¡Vamos arriba!",
+    "en": "I’m your partner at Maestro level. Let’s go!"
+  },
+  "coach.pass": {
+    "es": "Paso. No tengo jugada.",
+    "en": "I pass. I have no play."
+  },
+  "coach.passed": {
+    "es": "Recuerda: {p} pasó con {x} y {n} abiertos.",
+    "en": "Remember, {p} passed with {x} and {n} open."
+  },
+  "coach.protect": {
+    "es": "Protejo mi salida.",
+    "en": "I protect my way out."
+  },
+  "coach.release": {
+    "es": "Aprovecho que el {x} está abierto.",
+    "en": "The {x} is open, so I use it."
+  },
+  "coach.repeat": {
+    "es": "Juego el {x} porque repito tu salida.",
+    "en": "I play {x} to repeat your lead."
+  },
+  "coach.risk": {
+    "es": "¡Ojo! Tu doble {x} está en peligro: tienes cuatro y yo los otros tres.",
+    "en": "Watch out! Your double {x} is at risk. You have four and I have the other three."
+  },
+  "coach.rival": {
+    "es": "Soy tu rival, a nivel Maestro. Cuento las 28 fichas para saber cuáles tienes.",
+    "en": "I’m your opponent at Maestro level. I count all 28 tiles to work out your hand."
+  },
+  "coach.safe": {
+    "es": "Con cinco o más del {x}, tienes más aperturas que cierres míos.",
+    "en": "With at least five {x} tiles you have more openings than I have closers."
+  },
+  "coach.save": {
+    "es": "Guardo mis tres del {x} para intentar matarte el doble.",
+    "en": "I’m keeping my three {x} tiles to try to kill your double."
+  },
+  "coach.series": {
+    "es": "La serie terminó: tú {x}, yo {n}.",
+    "en": "Series over. You {x}, me {n}."
+  },
+  "coach.shut": {
+    "es": "Cierro el {x}. Por descarte sé que tienes {m}.",
+    "en": "I close the {x}. By elimination I know you hold {m}."
+  },
+  "coach.solve": {
+    "es": "Calculé las respuestas hasta el final de la mano.",
+    "en": "I calculated the replies to the end of the hand."
+  },
+  "coach.standoff": {
+    "es": "Con tres o menos del {x}, vigila los tantos de un posible tranque.",
+    "en": "With at most three {x} tiles, watch the pip count in a possible block."
+  },
+  "coach.talk": {
+    "es": "Comentarios del coach",
+    "en": "Coach comments"
+  },
+  "coach.try": {
+    "es": "Esa también es una opción.",
+    "en": "That’s another option."
+  },
+  "coach.undo": {
+    "es": "Deshacer mi jugada",
+    "en": "Undo my play"
+  },
+  "coach.voice": {
+    "es": "Voz del coach",
+    "en": "Coach voice"
+  },
+  "coach.voiceOff": {
+    "es": "Voz del coach desactivada",
+    "en": "Coach voice off"
+  },
+  "coach.voiceOn": {
+    "es": "Voz del coach activada",
+    "en": "Coach voice on"
+  },
+  "coach.win": {
+    "es": "¡Eso es! Con esa ganas la mano si sigues jugando bien.",
+    "en": "Nice! With best play, that move wins the hand."
+  },
+  "common.and": {
+    "es": "y",
+    "en": "and"
+  },
+  "hint.actual": {
+    "es": "Jugada realizada: {value} puntos.",
+    "en": "Move played: {value} points."
+  },
+  "hint.backup": {
+    "es": "Abres el {end} y te queda otra ficha con ese número. Si vuelve, puedes pegar.",
+    "en": "Open up {end}. You have another tile to play if it comes back."
+  },
+  "hint.backups": {
+    "es": "Abres el {end} y te quedan {count} fichas con ese número. Si vuelve, puedes pegar.",
+    "en": "Open up {end}. You still have {count} tiles to play if it comes back."
+  },
+  "hint.blockLoss": {
+    "es": "Si trancas, pierdes (0 de {total}).",
+    "en": "You lose if you block (0 of {total})."
+  },
+  "hint.blockSome": {
+    "es": "Ganas en {wins} de {total} repartos compatibles.",
+    "en": "You win in {wins} of {total} possible deals."
+  },
+  "hint.blockWin": {
+    "es": "Ganas en todos los repartos ({total} de {total}), incluso en empate.",
+    "en": "You win in every deal ({total} of {total}), including ties."
+  },
+  "hint.cap": {
+    "es": "¡Capicúa!",
+    "en": "Capicúa!"
+  },
+  "hint.capIf": {
+    "es": "Si no cae un doble, haces capicúa.",
+    "en": "If no double comes down, you’ll make capicúa."
+  },
+  "hint.capOut": {
+    "es": "¡Capicúa! Sales por cualquiera de las dos puntas.",
+    "en": "Capicúa! You can go out at either end."
+  },
+  "hint.capStay": {
+    "es": "Si no cambian los extremos, haces capicúa.",
+    "en": "If the ends stay the same, you’ll make capicúa."
+  },
+  "hint.capSure": {
+    "es": "Capicúa segura al volver.",
+    "en": "You’re sure to make capicúa on your next turn."
+  },
+  "hint.cover": {
+    "es": "El rival abrió el {side}. Tápalo con el {tile} por si quería repetirlo.",
+    "en": "Your opponent opened up {side}. Cover it with {tile} in case they want to repeat it."
+  },
+  "hint.dead": {
+    "es": "Si cierran el {risk}, el {risk}·{risk} queda muerto.",
+    "en": "If they close the {risk}, your {risk}·{risk} will be dead."
+  },
+  "hint.discard": {
+    "es": "Descargas {sum} y dejas el {v} en la punta. Fíjate quién pasa.",
+    "en": "Shed {sum} and leave {v} on the end. Watch who passes."
+  },
+  "hint.double": {
+    "es": "Suelta el {tile} ahora. Si te cierran el {v}, ese doble se te puede quedar.",
+    "en": "Play {tile} now. If they close the {v}, you could get stuck with that double."
+  },
+  "hint.enumerated": {
+    "es": "Cálculo exacto en cada reparto compatible. El saldo combina posibilidades y no garantiza el resultado.",
+    "en": "Each possible deal was solved exactly. The combined score doesn’t guarantee an outcome."
+  },
+  "hint.exact": {
+    "es": "Final exacto con juego óptimo de ambos: {value} puntos.",
+    "en": "Exact endgame with optimal play on both sides: {value} points."
+  },
+  "hint.exactGap": {
+    "es": "Diferencia exacta: {value} puntos.",
+    "en": "Exact difference: {value} points."
+  },
+  "hint.free": {
+    "es": "Esta vez eliges la salida. Abre con el {tile} y fíjate quién pasa.",
+    "en": "You choose the salida this time. Lead with {tile} and watch who passes."
+  },
+  "hint.gap": {
+    "es": "Diferencia estimada (recomendación menos jugada realizada): {value} puntos.",
+    "en": "Estimated difference (recommendation minus move played): {value} points."
+  },
+  "hint.go": {
+    "es": "{when} sales",
+    "en": "{when} you go out"
+  },
+  "hint.head": {
+    "es": "Fíjate, solo queda tu {tile} con el {x}. {action} la cabeza del {x} para mantener el control.",
+    "en": "Only your {tile} still has a {x}. {action} the cabeza of {x} to stay in control."
+  },
+  "hint.headOut": {
+    "es": "Tu {tile} es la cabeza del {x}. Con esa te vas.",
+    "en": "Your {tile} is the cabeza of {x}. Play it to go out."
+  },
+  "hint.heavy": {
+    "es": "Sin dobles, abre con la ficha de más tantos.",
+    "en": "With no doubles, lead with the tile worth the most tantos."
+  },
+  "hint.help": {
+    "es": "{action}. Si todavía tiene con qué, puede pegar por ahí.",
+    "en": "{action}. If they have another one, they can play it there."
+  },
+  "hint.highest": {
+    "es": "Te toca abrir con el doble más alto. Fíjate quién pasa al {a}.",
+    "en": "Lead with the highest double. Watch who passes on {a}."
+  },
+  "hint.ifNext": {
+    "es": "Si te vuelve el turno,",
+    "en": "If you get another turn,"
+  },
+  "hint.keep": {
+    "es": "Conservas",
+    "en": "Keep"
+  },
+  "hint.last": {
+    "es": "Queda una sola ficha con el {x}. Ojo con la cabeza del {x}. Si no sale, tendrás que jugar por el otro lado.",
+    "en": "Only one tile with a {x} remains. Watch the cabeza of {x}. If it stays out, you’ll have to play the other end."
+  },
+  "hint.leave": {
+    "es": "Dejas el {v} abierto",
+    "en": "Leave the {v} open"
+  },
+  "hint.mean": {
+    "es": "Saldo esperado del equipo: {value} puntos.",
+    "en": "Expected team net score: {value} points."
+  },
+  "hint.next": {
+    "es": "En tu próximo turno",
+    "en": "On your next turn"
+  },
+  "hint.opened": {
+    "es": "Tu frente abrió el {x}.",
+    "en": "Your frente opened up {x}."
+  },
+  "hint.other": {
+    "es": "Alternativa: {move} ({value} puntos).",
+    "en": "Alternative: {move} ({value} points)."
+  },
+  "hint.out": {
+    "es": "Con el {tile} te vas.",
+    "en": "Play {tile} to go out."
+  },
+  "hint.override": {
+    "es": "Aunque tu frente mostró el {end}, los repartos sugieren una ventaja al taparlo.",
+    "en": "Your frente showed {end}, but the deals suggest an advantage in covering it."
+  },
+  "hint.partnerDouble": {
+    "es": "Tu frente salió a {x}.",
+    "en": "Your frente led with double {x}."
+  },
+  "hint.partnerOther": {
+    "es": "Juega por el otro lado por si le queda otro {kept}.",
+    "en": "Play the other end in case your partner has another {kept}."
+  },
+  "hint.partnerTile": {
+    "es": "Tu frente salió con el {first}.",
+    "en": "Your frente led with {first}."
+  },
+  "hint.passed": {
+    "es": "El rival pasó con el {v} abierto. Déjaselo para limitarle la jugada.",
+    "en": "Your opponent passed with {v} open. Leave it there to limit their options."
+  },
+  "hint.protected": {
+    "es": "Tu {tile} es la cabeza del {x}. Nadie más puede cerrar el {x}.",
+    "en": "Your {tile} is the cabeza of {x}. No one else can close the {x}."
+  },
+  "hint.protectedDouble": {
+    "es": "Puede caer el {x}·{x}, pero nadie puede cerrar el {x}.",
+    "en": "The {x}·{x} could come down, but no one can close the {x}."
+  },
+  "hint.repeat": {
+    "es": "Le repites el {v}",
+    "en": "Give them another {v}"
+  },
+  "hint.sampled": {
+    "es": "Cálculo exacto en cada reparto de la muestra. El saldo es una estimación.",
+    "en": "Each sampled deal was solved exactly. The overall net score is an estimate."
+  },
+  "hint.save": {
+    "es": "Guarda el {tile}. Si abres el {risk}, el {closer} puede matar tu {risk}·{risk}.",
+    "en": "Keep {tile}. If you open up {risk}, the {closer} can kill your {risk}·{risk}."
+  },
+  "hint.strategy": {
+    "es": "Recomendación por estrategia; sin saldo simulado disponible.",
+    "en": "Strategy recommendation. No simulated net score is available."
+  },
+  "hint.strong": {
+    "es": "Tienes {length} fichas con el {x}. Sal por ahí. Si te lo devuelven, tienes con qué pegar.",
+    "en": "You have {length} tiles with a {x}. Lead there so you can play again if it comes back."
+  },
+  "hint.support": {
+    "es": "Dejar el {end} abierto podría ayudarle a salir.",
+    "en": "Leaving {end} open could help your partner go out."
+  },
+  "hint.take": {
+    "es": "Te quedas con",
+    "en": "Take"
+  },
+  "hint.tranque": {
+    "es": "Tranque: te quedan {count} contra {name}.",
+    "en": "Tranque: you have {count} against {name}."
+  },
+  "hint.tranqueOne": {
+    "es": "Tranque: te queda {count} contra {name}.",
+    "en": "Tranque: you have {count} against {name}."
+  },
+  "hint.with": {
+    "es": "con el {tile}.",
+    "en": "with {tile}."
+  },
+  "pass.run": {
+    "es": "¡Pase corrido!",
+    "en": "All passed!"
+  },
+  "points.blocked": {
+    "es": "Tranque",
+    "en": "Tranque"
+  },
+  "points.cap": {
+    "es": "Capicúa",
+    "en": "Capicúa"
+  },
+  "points.every": {
+    "es": "Todas las fichas",
+    "en": "All tiles"
+  },
+  "points.many": {
+    "es": "{count} puntos",
+    "en": "{count} points"
+  },
+  "points.one": {
+    "es": "{count} punto",
+    "en": "{count} point"
+  },
+  "points.out": {
+    "es": "Dominó",
+    "en": "Domino"
+  },
+  "points.tie": {
+    "es": "Empate en tantos; gana {name} porque trancó.",
+    "en": "Tied on tantos. {name} wins for blocking the hand."
+  },
+  "practice.drew": {
+    "es": "Roba",
+    "en": "Draw"
+  },
+  "practice.left": {
+    "es": "Jugador 4",
+    "en": "Player 4"
+  },
+  "practice.pase": {
+    "es": "Paso",
+    "en": "Pase"
+  },
+  "practice.right": {
+    "es": "Jugador 2",
+    "en": "Player 2"
+  },
+  "practice.them": {
+    "es": "Ellos",
+    "en": "Them"
+  },
+  "practice.top": {
+    "es": "Frente",
+    "en": "Frente"
+  },
+  "practice.us": {
+    "es": "Nosotros",
+    "en": "Us"
+  },
+  "review.analysis": {
+    "es": "Análisis de la mano",
+    "en": "Hand analysis"
+  },
+  "review.definition": {
+    "es": "Final exacto: se comparan todas las respuestas hasta terminar la mano. Saldo esperado: promedio de los puntos que gana el equipo del jugador de turno menos los que gana el rival, al simular posibles repartos de las fichas ocultas. Un saldo positivo favorece a ese equipo y uno negativo al rival. Es una estimación, no un resultado garantizado.",
+    "en": "Exact endgame compares all replies through the end of the hand. Expected net score averages the points earned by the acting team minus the opponents’ points over simulated deals of the hidden tiles. A positive value favors the acting team and a negative value favors the opponents. The estimate doesn’t guarantee an outcome."
+  },
+  "review.fewer": {
+    "es": "Ganas tú por tener menos tantos.",
+    "en": "You win with fewer tantos."
+  },
+  "review.light": {
+    "es": "Gana {name} por tener menos tantos.",
+    "en": "{name} wins with fewer tantos."
+  },
+  "review.moves": {
+    "es": "Jugadas",
+    "en": "Moves"
+  },
+  "review.opponent": {
+    "es": "{award} para el rival",
+    "en": "{award} for your opponent"
+  },
+  "review.racks": {
+    "es": "Fichas al terminar",
+    "en": "Tiles at the end"
+  },
+  "review.result": {
+    "es": "Resultado",
+    "en": "Result"
+  },
+  "review.them": {
+    "es": "{award} para ellos",
+    "en": "{award} for them"
+  },
+  "review.tied": {
+    "es": "Empate en tantos; ganas tú porque trancaste.",
+    "en": "Tied on tantos. You win because you blocked the hand."
+  },
+  "review.us": {
+    "es": "{award} para nosotros",
+    "en": "{award} for us"
+  },
+  "review.you": {
+    "es": "{award} para ti",
+    "en": "{award} for you"
+  },
+  "review.zero": {
+    "es": "Empate · 0 puntos",
+    "en": "Tie · 0 points"
+  },
+  "score.winner": {
+    "es": "Ganador",
+    "en": "Winner"
+  },
+  "series.blocker": {
+    "es": "trancó",
+    "en": "blocked"
+  },
+  "series.duel": {
+    "es": "1 contra 1",
+    "en": "1 vs 1"
+  },
+  "series.estimated": {
+    "es": "Recomendación por simulación.",
+    "en": "Simulation recommendation."
+  },
+  "series.following": {
+    "es": "siguiente",
+    "en": "next"
+  },
+  "series.length": {
+    "es": "Mejor de {length}",
+    "en": "Best of {length}"
+  },
+  "series.name": {
+    "es": "Juego de 14 según Ramón Isidro",
+    "en": "Game of 14, Ramón Isidro's rules"
+  },
+  "series.noTiles": {
+    "es": "Sin fichas",
+    "en": "No tiles"
+  },
+  "series.pairs": {
+    "es": "2 contra 2",
+    "en": "2 vs 2"
+  },
+  "series.rival": {
+    "es": "Rival",
+    "en": "Opponent"
+  },
+  "series.score": {
+    "es": "Tú {a} – {b} Rival",
+    "en": "You {a} – {b} Opponent"
+  },
+  "series.single": {
+    "es": "Única jugada legal.",
+    "en": "Only legal move."
+  },
+  "series.tie": {
+    "es": "Empate en tantos. Gana quien trancó.",
+    "en": "Equal tantos. The player who blocked wins."
+  },
+  "series.you": {
+    "es": "Tú",
+    "en": "You"
+  },
+  "settings.all": {
+    "es": "Contar todas las fichas",
+    "en": "Count all tiles"
+  },
+  "settings.losing": {
+    "es": "Contar solo las fichas de los perdedores",
+    "en": "Count only the losing side’s tiles"
+  }
+}

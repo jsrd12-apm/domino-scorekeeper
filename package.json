@@ -1,0 +1,11 @@
+{
+  "name": "domino-community-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test online/tests/duel-engine.test.ts",
+    "verify:strategy": "node proof/lab/double/verify.mjs",
+    "benchmark:strategy": "node proof/lab/double/pairs.mjs"
+  }
+}
