@@ -8,7 +8,7 @@ Este repositorio contiene una selección del motor de dominó de la versión 27,
 
 **Reglas:** el motor web admite parejas de cuatro jugadores y duelo de 14 fichas. En Juego de 14 se reparten las 28 fichas, sin pila; el doble seis abre cada mano de la modalidad de serie por manos, y la serie puede ser al mejor de 3, 5 o 7. Un tranque se resuelve por tantos según las reglas del motor. Las reglas e idea de esta modalidad se acreditan a Ramón Isidro Rodríguez. Las pruebas Swift también cubren el duelo de 7 fichas con robo. La etiqueta del algoritmo no implica que exista una garantía de fuerza en todas las situaciones.
 
-**Licencia:** todavía no se ha elegido una licencia nueva de código abierto para esta selección. El código está disponible para inspección y propuestas por los canales del repositorio, sin conceder aquí una licencia adicional de redistribución o explotación comercial. La aplicación, sus marcas y recursos visuales y sonoros quedan fuera de esta selección.
+**Licencia:** el código fuente, las pruebas y su documentación incluidos en esta rama se ofrecen bajo la [licencia MIT](LICENSE), que permite su uso, modificación y redistribución, incluso comercial, conservando los avisos de licencia. Las marcas y logotipos oficiales de DominoRD, la aplicación distribuida, las fotos, la música y demás recursos audiovisuales no incluidos en esta selección no están cubiertos por esta licencia. Los derechos sobre ellos se reservan a sus respectivos titulares. Esta licencia no se extiende a otras ramas ni a su historial.
 
 ## English
 
@@ -18,7 +18,7 @@ This is a selected source snapshot of the Build 27 domino engine for community r
 
 **Rules:** the web engine supports four-player partnerships and 14-tile duels. Game of 14 deals all 28 tiles, with no stock; the double six opens each hand in the hands-scored series mode, which supports best of 3, 5 or 7. Blocks are settled by pip count according to the engine rules. Rules and idea for that format: Ramón Isidro Rodríguez. Swift tests also cover seven-tile draw duels. Solver and bot labels are not a promise of strength in every situation.
 
-**License:** no new open-source license has been selected for this snapshot yet. Code is available for inspection and proposals via repository channels, without an additional redistribution or commercial-use license granted here. The official app, brand and audiovisual resources are outside this snapshot.
+**License:** the source code, tests and associated documentation included on this branch are offered under the [MIT License](LICENSE), allowing use, modification and redistribution, including commercial use, with the required license notices preserved. The official DominoRD marks and logos, distributed app, photographs, music and other audiovisual resources not included in this snapshot are not covered by this license. Rights to them are reserved by their respective holders. This license does not extend to other branches or their history.
 
 ## Run locally / Ejecutar localmente
 
